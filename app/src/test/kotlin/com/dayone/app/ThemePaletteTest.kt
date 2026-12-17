@@ -1,0 +1,128 @@
+package com.dayone.app
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.dayone.app.ui.theme.CreamBackground
+import com.dayone.app.ui.theme.CreamSurface
+import com.dayone.app.ui.theme.CreamSurfaceHigh
+import com.dayone.app.ui.theme.CreamSurfaceLow
+import com.dayone.app.ui.theme.CreamWarmContainer
+import com.dayone.app.ui.theme.DayOneDarkColorScheme
+import com.dayone.app.ui.theme.DayOneDarkExtendedColors
+import com.dayone.app.ui.theme.DayOneLightColorScheme
+import com.dayone.app.ui.theme.DayOneLightExtendedColors
+import com.dayone.app.ui.theme.NightBackground
+import com.dayone.app.ui.theme.NightSurface
+import com.dayone.app.ui.theme.NightSurfaceHigh
+import com.dayone.app.ui.theme.NightSurfaceHighest
+import com.dayone.app.ui.theme.NightSurfaceLow
+import com.dayone.app.ui.theme.NightSurfaceLowest
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.max
+import kotlin.math.min
+
+class ThemePaletteTest {
+
+    @Test
+    fun `dark surfaces are warm and strictly increase in luminance across depth ladder`() {
+        val ladder = listOf(
+            "NightSurfaceLowest" to NightSurfaceLowest,
+            "NightBackground" to NightBackground,
+            "NightSurfaceLow" to NightSurfaceLow,
+            "NightSurface" to NightSurface,
+            "NightSurfaceHigh" to NightSurfaceHigh,
+            "NightSurfaceHighest" to NightSurfaceHighest,
+        )
+
+        ladder.forEach { (name, color) ->
+            assertTrue("$name must be warm (red >= blue)", color.red >= color.blue)
+        }
+
+        for (i in 0 until ladder.lastIndex) {
+            val (lowerName, lowerColor) = ladder[i]
+            val (higherName, higherColor) = ladder[i + 1]
+            assertTrue(
+                "$higherName luminance (${higherColor.luminance()}) must be > $lowerName (${lowerColor.luminance()})",
+                higherColor.luminance() > lowerColor.luminance(),
+            )
+        }
+    }
+
+    @Test
+    fun `light surfaces are warm and maintain clean surface-to-background separation`() {
+        val lightSurfaces = listOf(
+            "CreamSurface" to CreamSurface,
+            "CreamBackground" to CreamBackground,
+            "CreamSurfaceLow" to CreamSurfaceLow,
+            "CreamWarmContainer" to CreamWarmContainer,
+            "CreamSurfaceHigh" to CreamSurfaceHigh,
+        )
+
+        lightSurfaces.forEach { (name, color) ->
+            assertTrue("$name must be warm (red >= blue)", color.red >= color.blue)
+        }
+
+        assertTrue(
+            "CreamSurface must be brighter than CreamBackground",
+            CreamSurface.luminance() > CreamBackground.luminance(),
+        )
+        assertTrue(
+            "CreamBackground must be brighter than CreamSurfaceLow",
+            CreamBackground.luminance() > CreamSurfaceLow.luminance(),
+        )
+    }
+
+    @Test
+    fun `light and dark color schemes satisfy WCAG AA contrast for text and primary actions`() {
+        listOf(
+            "Light" to DayOneLightColorScheme,
+            "Dark" to DayOneDarkColorScheme,
+        ).forEach { (themeName, scheme) ->
+            assertWcagAa("$themeName onBackground/background", scheme.onBackground, scheme.background)
+            assertWcagAa("$themeName onSurface/surface", scheme.onSurface, scheme.surface)
+            assertWcagAa("$themeName onSurfaceVariant/surface", scheme.onSurfaceVariant, scheme.surface)
+            assertWcagAa("$themeName onPrimary/primary", scheme.onPrimary, scheme.primary)
+            assertWcagAa("$themeName onPrimaryContainer/primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer)
+        }
+    }
+
+    @Test
+    fun `semantic category colors and containers satisfy WCAG AA contrast in light and dark themes`() {
+        listOf(
+            Triple("Light", DayOneLightColorScheme, DayOneLightExtendedColors),
+            Triple("Dark", DayOneDarkColorScheme, DayOneDarkExtendedColors),
+        ).forEach { (themeName, scheme, ext) ->
+            assertWcagAa("$themeName feedings/surface", ext.feedings, scheme.surface)
+            assertWcagAa("$themeName supplement/surface", ext.supplement, scheme.surface)
+            assertWcagAa("$themeName supplementPerFeeding/surface", ext.supplementPerFeeding, scheme.surface)
+            assertWcagAa("$themeName weight/surface", ext.weight, scheme.surface)
+            assertWcagAa("$themeName urine/surface", ext.urine, scheme.surface)
+            assertWcagAa("$themeName stool/surface", ext.stool, scheme.surface)
+
+            assertWcagAa("$themeName onFeedingsContainer", ext.onFeedingsContainer, ext.feedingsContainer)
+            assertWcagAa("$themeName onSupplementContainer", ext.onSupplementContainer, ext.supplementContainer)
+            assertWcagAa(
+                "$themeName onSupplementPerFeedingContainer",
+                ext.onSupplementPerFeedingContainer,
+                ext.supplementPerFeedingContainer,
+            )
+            assertWcagAa("$themeName onWeightContainer", ext.onWeightContainer, ext.weightContainer)
+            assertWcagAa("$themeName onUrineContainer", ext.onUrineContainer, ext.urineContainer)
+            assertWcagAa("$themeName onStoolContainer", ext.onStoolContainer, ext.stoolContainer)
+        }
+    }
+
+    private fun assertWcagAa(label: String, foreground: Color, background: Color) {
+        val ratio = contrastRatio(foreground, background)
+        assertTrue("$label contrast ratio $ratio must be >= 4.5", ratio >= 4.5f)
+    }
+
+    private fun contrastRatio(c1: Color, c2: Color): Float {
+        val l1 = c1.luminance()
+        val l2 = c2.luminance()
+        val lighter = max(l1, l2)
+        val darker = min(l1, l2)
+        return (lighter + 0.05f) / (darker + 0.05f)
+    }
+}

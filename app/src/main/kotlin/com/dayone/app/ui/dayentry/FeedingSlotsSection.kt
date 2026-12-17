@@ -1,0 +1,235 @@
+package com.dayone.app.ui.dayentry
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.ui.components.AutoSizeSingleLineText
+import com.dayone.app.ui.components.CompactIconButton
+import com.dayone.app.ui.components.DayOneSectionCard
+import com.dayone.app.ui.theme.buildMetricValueUnit
+import com.dayone.app.ui.theme.dayOneAnimateContentSize
+import com.dayone.app.ui.theme.dayOneColors
+import com.dayone.app.ui.theme.performToggle
+import com.dayone.app.ui.theme.tabularNumbers
+import com.dayone.app.ui.util.GreekFormatters
+
+@Composable
+internal fun FeedingSlotsSection(
+    slots: List<FeedingSlot>,
+    onOpenAddSlot: () -> Unit,
+    onOpenEditSlot: (FeedingSlot) -> Unit,
+    onDeleteSlot: (Long) -> Unit,
+) {
+    DayOneSectionCard {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 14.dp, vertical = 16.dp)
+                .dayOneAnimateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Χρονικά διαστήματα ταΐσματος",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.dayOneColors.feedingsContainer,
+                ) {
+                    Text(
+                        text = "${slots.size}",
+                        style = MaterialTheme.typography.labelLarge.tabularNumbers().copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.dayOneColors.onFeedingsContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            if (slots.isEmpty()) {
+                Text(
+                    text = "Δεν έχουν καταχωρηθεί διαστήματα ταΐσματος για αυτή την ημέρα.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    slots.forEachIndexed { index, slot ->
+                        key(slot.id) {
+                            FeedingSlotRow(
+                                index = index,
+                                slot = slot,
+                                onEdit = { onOpenEditSlot(slot) },
+                                onDelete = { onDeleteSlot(slot.id) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onOpenAddSlot,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Προσθήκη ταΐσματος",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedingSlotRow(
+    index: Int,
+    slot: FeedingSlot,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.dayOneColors.feedingsContainer,
+            ) {
+                Text(
+                    text = GreekFormatters.formatTimeMinutes(slot.timeMinutesOfDay),
+                    style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                        fontSize = 13.sp,
+                        lineHeight = 1.35.em,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                    ),
+                    color = MaterialTheme.dayOneColors.onFeedingsContainer,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                AutoSizeSingleLineText(
+                    text = "${index + 1}. ${GreekFormatters.feedingTypeLabel(slot.feedingType)}",
+                    style = MaterialTheme.typography.labelLarge.tabularNumbers().copy(
+                        fontSize = 13.5.sp,
+                        lineHeight = 1.35.em,
+                        letterSpacing = (-0.15).sp,
+                    ),
+                    minFontSize = 9.5.sp,
+                    maxFontSize = 13.5.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (slot.amountMl != null && slot.amountMl > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.dayOneColors.supplementContainer,
+                    ) {
+                        Text(
+                            text = buildMetricValueUnit(
+                                value = slot.amountMl.toString(),
+                                unit = "ml",
+                                valueWeight = FontWeight.Bold,
+                                unitWeight = FontWeight.Normal,
+                            ),
+                            style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                                fontSize = 11.5.sp,
+                                lineHeight = 1.35.em,
+                            ),
+                            color = MaterialTheme.dayOneColors.onSupplementContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompactIconButton(
+                    onClick = onEdit,
+                    width = 30.dp,
+                    height = 36.dp,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Επεξεργασία διαστήματος",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                CompactIconButton(
+                    onClick = {
+                        haptic.performToggle(false)
+                        onDelete()
+                    },
+                    width = 30.dp,
+                    height = 36.dp,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Διαγραφή διαστήματος",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}

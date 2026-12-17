@@ -1,0 +1,125 @@
+package com.dayone.app.ui.util
+
+import com.dayone.app.domain.formatter.DATE_NUMERIC_FORMATTER
+import com.dayone.app.domain.formatter.DAY_MONTH_SHORT_FORMATTER
+import com.dayone.app.domain.formatter.GREEK_LOCALE
+import com.dayone.app.domain.formatter.SupplementKpiFormatter
+import com.dayone.app.domain.formatter.formatTimeMinutes as formatDomainTimeMinutes
+import com.dayone.app.domain.formatter.formatWeightGramsAndKg as formatDomainWeightGramsAndKg
+import com.dayone.app.domain.formatter.formatWeightGramsCompact as formatDomainWeightGramsCompact
+import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.TimeSeriesMetric
+import com.dayone.app.domain.model.TimeSeriesRange
+import com.dayone.app.domain.validation.ValidationError
+import java.time.LocalDate
+import java.time.YearMonth
+
+object GreekFormatters {
+
+    private val nominativeMonths = listOf(
+        "Ιανουάριος",
+        "Φεβρουάριος",
+        "Μάρτιος",
+        "Απρίλιος",
+        "Μάιος",
+        "Ιούνιος",
+        "Ιούλιος",
+        "Αύγουστος",
+        "Σεπτέμβριος",
+        "Οκτώβριος",
+        "Νοέμβριος",
+        "Δεκέμβριος",
+    )
+
+    private val genitiveMonths = listOf(
+        "Ιανουαρίου",
+        "Φεβρουαρίου",
+        "Μαρτίου",
+        "Απριλίου",
+        "Μαΐου",
+        "Ιουνίου",
+        "Ιουλίου",
+        "Αυγούστου",
+        "Σεπτεμβρίου",
+        "Οκτωβρίου",
+        "Νοεμβρίου",
+        "Δεκεμβρίου",
+    )
+
+    val weekdayShortHeaders: List<String> = listOf("Δευ", "Τρι", "Τετ", "Πεμ", "Παρ", "Σαβ", "Κυρ")
+
+    fun formatMonthYear(yearMonth: YearMonth): String =
+        "${nominativeMonths[yearMonth.monthValue - 1]} ${yearMonth.year}"
+
+    fun formatFullDate(date: LocalDate): String =
+        "${date.dayOfMonth} ${genitiveMonths[date.monthValue - 1]} ${date.year}"
+
+    fun formatShortDate(date: LocalDate): String = date.format(DATE_NUMERIC_FORMATTER)
+
+    fun formatDayMonth(date: LocalDate): String = date.format(DAY_MONTH_SHORT_FORMATTER)
+
+    fun formatTimeMinutes(minutesOfDay: Int): String = formatDomainTimeMinutes(minutesOfDay)
+
+    fun formatWeightGramsAndKg(grams: Float): String = formatDomainWeightGramsAndKg(grams)
+
+    fun formatWeightKgCompact(grams: Float): String =
+        String.format(GREEK_LOCALE, "%.2fkg", grams / 1000f)
+
+    fun formatWeightGramsCompact(grams: Float): String = formatDomainWeightGramsCompact(grams)
+
+    fun formatSupplementPerFeeding(mlPerFeeding: Float): String =
+        SupplementKpiFormatter.formatWithUnit(mlPerFeeding)
+
+    fun formatSupplementPerFeedingCompact(mlPerFeeding: Float): String =
+        SupplementKpiFormatter.formatCompact(mlPerFeeding)
+
+    fun formatSupplementPerFeedingCalendarCell(mlPerFeeding: Float): String =
+        SupplementKpiFormatter.formatCalendarCell(mlPerFeeding)
+
+    fun formatSupplementPerFeedingInlineSummary(mlPerFeeding: Float): String =
+        SupplementKpiFormatter.formatInlineSummary(mlPerFeeding)
+
+    fun feedingTypeLabel(type: FeedingType): String = when (type) {
+        FeedingType.BREAST -> "Μητρικός"
+        FeedingType.SUPPLEMENT -> "Συμπλήρωμα"
+        FeedingType.MIXED -> "Μικτό"
+    }
+
+    fun metricLabel(metric: TimeSeriesMetric): String = when (metric) {
+        TimeSeriesMetric.FEEDINGS -> "Θηλασμοί"
+        TimeSeriesMetric.WEIGHT -> "Βάρος"
+        TimeSeriesMetric.SUPPLEMENT_ML -> "Συμπλήρωμα (ml)"
+        TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "Συμπλήρωμα ανά θηλασμό"
+        TimeSeriesMetric.STOOL_COUNT -> "Κενώσεις"
+        TimeSeriesMetric.URINE_COUNT -> "Ουρήσεις"
+    }
+
+    fun metricFullTitle(metric: TimeSeriesMetric): String = when (metric) {
+        TimeSeriesMetric.FEEDINGS -> "Αριθμός θηλασμών ανά ημέρα"
+        TimeSeriesMetric.WEIGHT -> "Βάρος νεογνού (g)"
+        TimeSeriesMetric.SUPPLEMENT_ML -> "Πρόσθετο συμπλήρωμα γάλακτος (ml)"
+        TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> "Συμπλήρωμα ανά θηλασμό (ml / θηλασμό)"
+        TimeSeriesMetric.STOOL_COUNT -> "Ημερήσιος αριθμός κενώσεων"
+        TimeSeriesMetric.URINE_COUNT -> "Ημερήσιος αριθμός ουρήσεων"
+    }
+
+    fun rangeLabel(range: TimeSeriesRange): String = when (range) {
+        TimeSeriesRange.DAYS_7 -> "7 ημ."
+        TimeSeriesRange.DAYS_14 -> "14 ημ."
+        TimeSeriesRange.DAYS_30 -> "30 ημ."
+        TimeSeriesRange.SELECTED_MONTH -> "Μήνας"
+    }
+
+    fun validationErrorMessage(error: ValidationError): String = when (error) {
+        ValidationError.NEGATIVE_URINE_COUNT ->
+            "Ο αριθμός ουρήσεων δεν μπορεί να είναι αρνητικός."
+        ValidationError.NEGATIVE_STOOL_COUNT ->
+            "Ο αριθμός κενώσεων δεν μπορεί να είναι αρνητικός."
+        ValidationError.INVALID_WEIGHT_GRAMS ->
+            "Το βάρος πρέπει να είναι θετικός αριθμός σε γραμμάρια (π.χ. 3450)."
+        ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
+            "Τα ml του διαστήματος δεν μπορούν να είναι αρνητικά."
+        ValidationError.INVALID_TIME_MINUTES ->
+            "Η ώρα ταΐσματος δεν είναι έγκυρη."
+    }
+}

@@ -1,0 +1,490 @@
+package com.dayone.app
+
+import com.dayone.app.domain.formatter.BabyTitleFormatter
+import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.ResolvedDaySummary
+import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.ui.calendar.CalendarDayCell
+import com.dayone.app.ui.calendar.CalendarViewModel
+import com.dayone.app.ui.calendar.buildCalendarCellDisplayContent
+import com.dayone.app.ui.calendar.buildCalendarUiState
+import com.dayone.app.ui.util.GreekFormatters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+
+class CalendarDayOneTest {
+
+    private val resolveWeight = ResolveWeightCarryForwardUseCase()
+
+    @Test
+    fun `marks exact birth date cell as DayOne and preserves daily record summaries`() {
+        val birthDate = LocalDate.of(2026, 12, 10)
+        val today = LocalDate.of(2026, 12, 14)
+        val profile = BabyProfile(
+            name = "Μαρία",
+            gender = BabyGender.GIRL,
+            birthDate = birthDate,
+            isOnboardingCompleted = true,
+        )
+        val birthDayRecord = DayRecord(
+            date = birthDate,
+            hasBreastMilk = true,
+            urineCount = 3,
+            stoolCount = 1,
+            weightGrams = 3250f,
+            isActualWeightMeasurement = true,
+            feedingSlots = listOf(
+                FeedingSlot(1L, birthDate, 90, FeedingType.BREAST),
+                FeedingSlot(2L, birthDate, 270, FeedingType.MIXED, amountMl = 25),
+            ),
+        )
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = today,
+            records = listOf(birthDayRecord),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        assertEquals("Ημερολόγιο της Μαρίας", state.calendarSubtitle)
+
+        val dayOneCells = state.cells.filter { it.isDayOne }
+        assertEquals(1, dayOneCells.size)
+        val dayOneCell = dayOneCells.single()
+        assertEquals(birthDate, dayOneCell.date)
+        assertFalse(dayOneCell.isToday)
+        assertEquals(2, dayOneCell.summary?.feedingCount)
+        assertEquals(25, dayOneCell.summary?.supplementMl)
+        assertEquals(3250f, dayOneCell.summary?.weightDisplay?.grams)
+
+        // Padding cells and other days must not be DayOne
+        assertTrue(state.cells.filter { it.date == null }.none { it.isDayOne })
+        assertEquals(today, state.cells.single { it.isToday }.date)
+    }
+
+    @Test
+    fun `marks cell as both DayOne and today when birth date equals today`() {
+        val birthDate = LocalDate.of(2026, 12, 14)
+        val profile = BabyProfile(
+            name = "Νίκος",
+            gender = BabyGender.BOY,
+            birthDate = birthDate,
+            isOnboardingCompleted = true,
+        )
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = birthDate,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        assertEquals("Ημερολόγιο του Νίκου", state.calendarSubtitle)
+        val target = state.cells.single { it.date == birthDate }
+        assertTrue(target.isDayOne)
+        assertTrue(target.isToday)
+    }
+
+    @Test
+    fun `no DayOne cell when displayed month differs or birthDate is null`() {
+        val profileWithBirth = BabyProfile(
+            name = "Νίκος",
+            gender = BabyGender.BOY,
+            birthDate = LocalDate.of(2026, 11, 20),
+            isOnboardingCompleted = true,
+        )
+        val differentMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = LocalDate.of(2026, 12, 14),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profileWithBirth,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertTrue(differentMonthState.cells.none { it.isDayOne })
+
+        val noBirthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = LocalDate.of(2026, 12, 14),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = BabyProfile(name = "", gender = null, birthDate = null),
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertEquals(BabyTitleFormatter.DEFAULT_TITLE, noBirthState.calendarSubtitle)
+        assertTrue(noBirthState.cells.none { it.isDayOne })
+    }
+
+    @Test
+    fun `handles leap day birth date accurately across leap and non-leap years`() {
+        val leapBirth = LocalDate.of(2024, 2, 29)
+        val profile = BabyProfile(
+            name = "Ελένη",
+            gender = BabyGender.GIRL,
+            birthDate = leapBirth,
+            isOnboardingCompleted = true,
+        )
+
+        val feb2024 = buildCalendarUiState(
+            month = YearMonth.of(2024, 2),
+            today = LocalDate.of(2024, 3, 1),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertEquals(leapBirth, feb2024.cells.single { it.isDayOne }.date)
+
+        val feb2025 = buildCalendarUiState(
+            month = YearMonth.of(2025, 2),
+            today = LocalDate.of(2025, 2, 15),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertTrue(feb2025.cells.none { it.isDayOne })
+    }
+
+    @Test
+    fun `repository persists and updates baby profile`() = runTest {
+        val repo = FakeDayOneRepository()
+        assertNull(repo.getBabyProfile())
+        assertNull(repo.observeBabyProfile().first())
+
+        val initial = BabyProfile(
+            name = "Γιάννης",
+            gender = BabyGender.BOY,
+            birthDate = LocalDate.of(2026, 12, 1),
+            isOnboardingCompleted = true,
+        )
+        repo.saveBabyProfile(initial)
+        assertEquals(initial, repo.getBabyProfile())
+        assertEquals(initial, repo.observeBabyProfile().first())
+
+        val updated = initial.copy(name = "Μάρκος", birthDate = LocalDate.of(2026, 12, 2))
+        repo.saveBabyProfile(updated)
+        assertEquals(updated, repo.observeBabyProfile().first())
+    }
+
+    @Test
+    fun `december 14 cell displays feedings, supplement ml, and actual weight together`() {
+        val dec14 = LocalDate.of(2026, 12, 14)
+        val record = DayRecord(
+            date = dec14,
+            hasBreastMilk = true,
+            urineCount = 5,
+            stoolCount = 2,
+            weightGrams = 3450f,
+            isActualWeightMeasurement = true,
+            feedingSlots = listOf(
+                FeedingSlot(1L, dec14, 120, FeedingType.MIXED, amountMl = 95),
+                FeedingSlot(2L, dec14, 360, FeedingType.MIXED, amountMl = 90),
+                FeedingSlot(3L, dec14, 600, FeedingType.SUPPLEMENT, amountMl = 100),
+            ),
+        )
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = dec14,
+            records = listOf(record),
+            priorWeight = null,
+            babyProfile = BabyProfile(
+                name = "Νίκος",
+                gender = BabyGender.BOY,
+                birthDate = LocalDate.of(2026, 12, 10),
+                isOnboardingCompleted = true,
+            ),
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        val dec14Cell = state.cells.single { it.date == dec14 }
+        val display = buildCalendarCellDisplayContent(dec14Cell)
+
+        assertFalse(display.showDayOneBadge)
+        assertEquals("3 θηλ.", display.feedingsLabel)
+        assertEquals("285ml", display.supplementLabel)
+        assertEquals("95ml/θηλ.", display.supplementPerFeedingLabel)
+        assertEquals(GreekFormatters.formatWeightKgCompact(3450f), display.weightLabel)
+    }
+
+    @Test
+    fun `dayOne cell with feedings, supplement ml, and actual weight keeps all four indicators`() {
+        val birthDate = LocalDate.of(2026, 12, 14)
+        val record = DayRecord(
+            date = birthDate,
+            weightGrams = 3280f,
+            isActualWeightMeasurement = true,
+            feedingSlots = listOf(
+                FeedingSlot(1L, birthDate, 480, FeedingType.MIXED, amountMl = 40),
+                FeedingSlot(2L, birthDate, 720, FeedingType.BREAST),
+            ),
+        )
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = birthDate,
+            records = listOf(record),
+            priorWeight = null,
+            babyProfile = BabyProfile(
+                name = "Μαρία",
+                gender = BabyGender.GIRL,
+                birthDate = birthDate,
+                isOnboardingCompleted = true,
+            ),
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        val cell = state.cells.single { it.date == birthDate }
+        val display = buildCalendarCellDisplayContent(cell)
+
+        assertTrue(display.showDayOneBadge)
+        assertEquals("2 θηλ.", display.feedingsLabel)
+        assertEquals("40ml", display.supplementLabel)
+        assertEquals("20ml/θηλ.", display.supplementPerFeedingLabel)
+        assertEquals(GreekFormatters.formatWeightKgCompact(3280f), display.weightLabel)
+    }
+
+    @Test
+    fun `subsequent day with carried-forward weight shows supplement ml without actual weight label`() {
+        val dec14 = LocalDate.of(2026, 12, 14)
+        val dec15 = LocalDate.of(2026, 12, 15)
+        val dec14Record = DayRecord(
+            date = dec14,
+            weightGrams = 3450f,
+            isActualWeightMeasurement = true,
+        )
+        val dec15Record = DayRecord(
+            date = dec15,
+            weightGrams = null,
+            isActualWeightMeasurement = false,
+            feedingSlots = listOf(
+                FeedingSlot(1L, dec15, 300, FeedingType.SUPPLEMENT, amountMl = 120),
+            ),
+        )
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = dec15,
+            records = listOf(dec14Record, dec15Record),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        val dec15Cell = state.cells.single { it.date == dec15 }
+        val display = buildCalendarCellDisplayContent(dec15Cell)
+
+        assertEquals("1 θηλ.", display.feedingsLabel)
+        assertEquals("120ml", display.supplementLabel)
+        assertEquals("120ml/θηλ.", display.supplementPerFeedingLabel)
+        assertNull(display.weightLabel)
+    }
+
+    @Test
+    fun `calendar cell displays compact KPI when positive and hides it when zero or no feedings`() {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dec11 = LocalDate.of(2026, 12, 11)
+        val dec12 = LocalDate.of(2026, 12, 12)
+        val dec13 = LocalDate.of(2026, 12, 13)
+
+        val decimalKpiRecord = DayRecord(
+            date = dec10,
+            feedingSlots = List(8) { index ->
+                FeedingSlot(
+                    id = index + 1L,
+                    dayDate = dec10,
+                    timeMinutesOfDay = index * 180,
+                    feedingType = FeedingType.MIXED,
+                    amountMl = if (index == 0) 310 else 0,
+                )
+            },
+        )
+        val integerKpiRecord = DayRecord(
+            date = dec11,
+            feedingSlots = List(8) { index ->
+                FeedingSlot(
+                    id = index + 10L,
+                    dayDate = dec11,
+                    timeMinutesOfDay = index * 180,
+                    feedingType = FeedingType.MIXED,
+                    amountMl = if (index == 0) 272 else 0,
+                )
+            },
+        )
+        val breastOnlyRecord = DayRecord(
+            date = dec12,
+            hasBreastMilk = true,
+            feedingSlots = listOf(
+                FeedingSlot(20L, dec12, 120, FeedingType.BREAST),
+                FeedingSlot(21L, dec12, 360, FeedingType.BREAST, amountMl = 0),
+            ),
+        )
+        val diapersOnlyRecord = DayRecord(
+            date = dec13,
+            urineCount = 4,
+            stoolCount = 1,
+            feedingSlots = emptyList(),
+        )
+
+        val state = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = dec13,
+            records = listOf(decimalKpiRecord, integerKpiRecord, breastOnlyRecord, diapersOnlyRecord),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        // 310 / 8 = 38.75 -> 38,8ml/θηλ.
+        val dec10Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec10 })
+        assertEquals("38,8ml/θηλ.", dec10Display.supplementPerFeedingLabel)
+
+        // 272 / 8 = 34 -> 34ml/θηλ.
+        val dec11Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec11 })
+        assertEquals("34ml/θηλ.", dec11Display.supplementPerFeedingLabel)
+
+        // >0 feedings, 0 ml -> hidden
+        val dec12Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec12 })
+        assertEquals("2 θηλ.", dec12Display.feedingsLabel)
+        assertNull(dec12Display.supplementLabel)
+        assertNull(dec12Display.supplementPerFeedingLabel)
+
+        // 0 feedings, 0 ml -> hidden
+        val dec13Display = buildCalendarCellDisplayContent(state.cells.single { it.date == dec13 })
+        assertNull(dec13Display.feedingsLabel)
+        assertNull(dec13Display.supplementLabel)
+        assertNull(dec13Display.supplementPerFeedingLabel)
+
+        // Defensive check: 0 feedings with non-zero ml must not divide by zero or show KPI
+        val zeroFeedingsWithMl = CalendarDayCell(
+            date = LocalDate.of(2026, 12, 14),
+            summary = ResolvedDaySummary(
+                date = LocalDate.of(2026, 12, 14),
+                feedingCount = 0,
+                hasBreastMilk = false,
+                supplementMl = 60,
+                urineCount = 0,
+                stoolCount = 0,
+                weightDisplay = null,
+                hasAnyLoggedData = true,
+            ),
+        )
+        assertNull(buildCalendarCellDisplayContent(zeroFeedingsWithMl).supplementPerFeedingLabel)
+
+        // Padding cell with null summary -> hidden
+        val paddingDisplay = buildCalendarCellDisplayContent(CalendarDayCell(date = null, summary = null))
+        assertNull(paddingDisplay.supplementPerFeedingLabel)
+    }
+
+    @Test
+    fun `showTodayAction is false in current month and true in other months including cross-year`() {
+        val today = LocalDate.of(2026, 12, 17)
+
+        val currentMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = today,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertTrue(currentMonthState.isCurrentMonth)
+        assertFalse(currentMonthState.showTodayAction)
+
+        val previousMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 11),
+            today = today,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertFalse(previousMonthState.isCurrentMonth)
+        assertTrue(previousMonthState.showTodayAction)
+
+        val nextMonthCrossYearState = buildCalendarUiState(
+            month = YearMonth.of(2027, 1),
+            today = today,
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertFalse(nextMonthCrossYearState.isCurrentMonth)
+        assertTrue(nextMonthCrossYearState.showTodayAction)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `CalendarViewModel toggles Today action across months and jumps back to today cleanly`() {
+        val testDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            runTest(testDispatcher) {
+                val fixedToday = LocalDate.of(2026, 12, 17)
+                val repo = FakeDayOneRepository()
+                val vm = CalendarViewModel(
+                    repository = repo,
+                    resolveWeightCarryForward = resolveWeight,
+                    todayProvider = { fixedToday },
+                )
+                val collectJob = backgroundScope.launch { vm.uiState.collect() }
+
+                assertEquals(YearMonth.of(2026, 12), vm.uiState.value.displayedMonth)
+                assertTrue(vm.uiState.value.isCurrentMonth)
+                assertFalse(vm.uiState.value.showTodayAction)
+                assertEquals(fixedToday, vm.uiState.value.cells.single { it.isToday }.date)
+
+                vm.onPreviousMonth()
+                assertEquals(YearMonth.of(2026, 11), vm.uiState.value.displayedMonth)
+                assertFalse(vm.uiState.value.isCurrentMonth)
+                assertTrue(vm.uiState.value.showTodayAction)
+                assertTrue(vm.uiState.value.cells.none { it.isToday })
+
+                vm.onGoToToday()
+                assertEquals(YearMonth.of(2026, 12), vm.uiState.value.displayedMonth)
+                assertTrue(vm.uiState.value.isCurrentMonth)
+                assertFalse(vm.uiState.value.showTodayAction)
+                assertEquals(fixedToday, vm.uiState.value.cells.single { it.isToday }.date)
+                assertFalse(vm.uiState.value.isSelectionMode)
+                assertTrue(vm.uiState.value.selectedDates.isEmpty())
+
+                vm.onNextMonth()
+                assertEquals(YearMonth.of(2027, 1), vm.uiState.value.displayedMonth)
+                assertTrue(vm.uiState.value.showTodayAction)
+
+                vm.onGoToToday()
+                assertEquals(YearMonth.of(2026, 12), vm.uiState.value.displayedMonth)
+                assertFalse(vm.uiState.value.showTodayAction)
+                assertEquals(fixedToday, vm.uiState.value.cells.single { it.isToday }.date)
+
+                collectJob.cancel()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+}

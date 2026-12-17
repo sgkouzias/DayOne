@@ -1,0 +1,431 @@
+package com.dayone.app.ui.dayentry
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.ui.components.AutoSizeSingleLineText
+import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.theme.performSelectionTick
+import com.dayone.app.ui.theme.tabularNumbers
+import com.dayone.app.ui.util.GreekFormatters
+import java.time.LocalTime
+import java.util.Locale
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun FeedingSlotDialog(
+    initialSlot: FeedingSlot,
+    onDismiss: () -> Unit,
+    onConfirm: (timeMinutes: Int, type: FeedingType, amountMlRaw: String, note: String) -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val initialHour = (initialSlot.timeMinutesOfDay / 60).coerceIn(0, 23)
+    val initialMinute = (initialSlot.timeMinutesOfDay % 60).coerceIn(0, 59)
+
+    var hour by remember(initialSlot) { mutableIntStateOf(initialHour) }
+    var minute by remember(initialSlot) { mutableIntStateOf(initialMinute) }
+    var hourText by remember(initialSlot) { mutableStateOf(formatTwoDigits(initialHour)) }
+    var minuteText by remember(initialSlot) { mutableStateOf(formatTwoDigits(initialMinute)) }
+    var showClockPicker by remember(initialSlot) { mutableStateOf(false) }
+
+    var selectedType by remember(initialSlot) { mutableStateOf(initialSlot.feedingType) }
+    var amountMlRaw by remember(initialSlot) { mutableStateOf(initialSlot.amountMl?.toString().orEmpty()) }
+    var note by remember(initialSlot) { mutableStateOf(initialSlot.note) }
+
+    fun setExactTime(newHour: Int, newMinute: Int) {
+        val h = newHour.coerceIn(0, 23)
+        val m = newMinute.coerceIn(0, 59)
+        hour = h
+        minute = m
+        hourText = formatTwoDigits(h)
+        minuteText = formatTwoDigits(m)
+    }
+
+    val parsedHour = hourText.toIntOrNull()?.takeIf { it in 0..23 }
+    val parsedMinute = minuteText.toIntOrNull()?.takeIf { it in 0..59 }
+    val isTimeValid = parsedHour != null && parsedMinute != null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            AutoSizeSingleLineText(
+                text = if (initialSlot.id == 0L) "Νέο διάστημα ταΐσματος" else "Επεξεργασία διαστήματος",
+                style = MaterialTheme.typography.titleLarge,
+                minFontSize = 16.sp,
+                maxFontSize = 20.sp,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        onClick = { showClockPicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccessTime,
+                                contentDescription = "Επιλογή ώρας από ρολόι",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = GreekFormatters.formatTimeMinutes(
+                                    (parsedHour ?: hour) * 60 + (parsedMinute ?: minute),
+                                ),
+                                style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val now = LocalTime.now()
+                            setExactTime(now.hour, now.minute)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccessTime,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Τώρα",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                // Exact hour and 1-minute steppers + direct numeric entry (00..23, 00..59)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TimeUnitStepper(
+                        label = "Ώρα",
+                        valueText = hourText,
+                        isError = parsedHour == null,
+                        onValueTextChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(2)
+                            hourText = digits
+                            digits.toIntOrNull()?.takeIf { it in 0..23 }?.let { hour = it }
+                        },
+                        onMinus = { setExactTime((hour + 23) % 24, parsedMinute ?: minute) },
+                        onPlus = { setExactTime((hour + 1) % 24, parsedMinute ?: minute) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TimeUnitStepper(
+                        label = "Λεπτά",
+                        valueText = minuteText,
+                        isError = parsedMinute == null,
+                        onValueTextChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(2)
+                            minuteText = digits
+                            digits.toIntOrNull()?.takeIf { it in 0..59 }?.let { minute = it }
+                        },
+                        onMinus = { setExactTime(parsedHour ?: hour, (minute + 59) % 60) },
+                        onPlus = { setExactTime(parsedHour ?: hour, (minute + 1) % 60) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Text(
+                    text = if (isTimeValid) {
+                        "Πληκτρολογήστε, πατήστε ±1 ή αγγίξτε την ώρα για ρολόι"
+                    } else {
+                        "Εισάγετε έγκυρη ώρα (00–23) και λεπτά (00–59)"
+                    },
+                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                    color = if (isTimeValid) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Τύπος ταΐσματος",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FeedingType.entries.forEach { type ->
+                            FilterChip(
+                                selected = selectedType == type,
+                                onClick = { selectedType = type },
+                                label = {
+                                    Text(
+                                        text = GreekFormatters.feedingTypeLabel(type),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = amountMlRaw,
+                    onValueChange = { raw -> amountMlRaw = raw.filter { it.isDigit() } },
+                    textStyle = MaterialTheme.typography.bodyLarge.tabularNumbers().copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    label = { Text("Ποσότητα ml (προαιρετικό)") },
+                    suffix = {
+                        Text(
+                            text = "ml",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Σημείωση (προαιρετικό)") },
+                    placeholder = { Text("π.χ. Αριστερό / Δεξί, ήρεμο") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = isTimeValid,
+                onClick = {
+                    val finalHour = parsedHour ?: hour
+                    val finalMinute = parsedMinute ?: minute
+                    haptic.performConfirm()
+                    onConfirm(finalHour * 60 + finalMinute, selectedType, amountMlRaw, note)
+                },
+            ) {
+                Text(
+                    text = "Αποθήκευση",
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Άκυρο",
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        },
+    )
+
+    if (showClockPicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = parsedHour ?: hour,
+            initialMinute = parsedMinute ?: minute,
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { showClockPicker = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Επιλογή ακριβούς ώρας") },
+            text = {
+                TimePicker(state = timePickerState)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        setExactTime(timePickerState.hour, timePickerState.minute)
+                        showClockPicker = false
+                    },
+                ) {
+                    Text(
+                        text = "Επιλογή",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClockPicker = false }) {
+                    Text(
+                        text = "Άκυρο",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TimeUnitStepper(
+    label: String,
+    valueText: String,
+    isError: Boolean,
+    onValueTextChange: (String) -> Unit,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val borderColor = if (isError) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
+    val borderWidth = if (isError) 1.dp else 0.75.dp
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(width = borderWidth, color = borderColor),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(
+                    onClick = {
+                        haptic.performSelectionTick()
+                        onMinus()
+                    },
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(Icons.Rounded.Remove, contentDescription = "Μείωση $label")
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(width = borderWidth, color = borderColor),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicTextField(
+                            value = valueText,
+                            onValueChange = onValueTextChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                color = if (isError) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        haptic.performSelectionTick()
+                        onPlus()
+                    },
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Αύξηση $label")
+                }
+            }
+        }
+    }
+}
+
+private fun formatTwoDigits(value: Int): String =
+    String.format(Locale.US, "%02d", value)

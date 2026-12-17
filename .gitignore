@@ -1,0 +1,40 @@
+# Gradle & Kotlin caches / build outputs
+.gradle/
+.kotlin/
+build/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android binaries & compiled outputs
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Local configuration & sensitive files
+local.properties
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+google-services.json
+.env
+.env.*
+
+# IDE / Editor files
+*.iml
+.idea/
+.vscode/
+.navigation/
+
+# Logs, OS & temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db

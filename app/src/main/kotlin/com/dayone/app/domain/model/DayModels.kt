@@ -1,0 +1,199 @@
+package com.dayone.app.domain.model
+
+import java.time.LocalDate
+
+enum class BabyGender {
+    BOY,
+    GIRL,
+}
+
+data class BabyProfile(
+    val name: String = "",
+    val gender: BabyGender? = null,
+    val birthDate: LocalDate? = null,
+    val isOnboardingCompleted: Boolean = false,
+    val photoPath: String? = null,
+    val recordAlertsEnabled: Boolean = true,
+)
+
+enum class FeedingType {
+    BREAST,
+    SUPPLEMENT,
+    MIXED,
+}
+
+data class FeedingSlot(
+    val id: Long = 0L,
+    val dayDate: LocalDate,
+    val timeMinutesOfDay: Int,
+    val feedingType: FeedingType,
+    val amountMl: Int? = null,
+    val note: String = "",
+    val orderIndex: Int = 0,
+)
+
+data class DayRecord(
+    val date: LocalDate,
+    val hasBreastMilk: Boolean = false,
+    val urineCount: Int = 0,
+    val stoolCount: Int = 0,
+    val weightGrams: Float? = null,
+    val isActualWeightMeasurement: Boolean = false,
+    val feedingSlots: List<FeedingSlot> = emptyList(),
+) {
+    val supplementMl: Int
+        get() = feedingSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
+
+    val feedingCount: Int
+        get() = feedingSlots.size
+
+    val supplementPerFeedingMl: Float?
+        get() = computeSupplementPerFeedingMl(supplementMl, feedingSlots.size)
+
+    val hasAnyLoggedData: Boolean
+        get() = feedingSlots.isNotEmpty() ||
+            hasBreastMilk ||
+            supplementMl > 0 ||
+            urineCount > 0 ||
+            stoolCount > 0 ||
+            (isActualWeightMeasurement && weightGrams != null)
+
+    val actualWeightDisplay: WeightDisplay?
+        get() = weightGrams?.takeIf { isActualWeightMeasurement }?.let { grams ->
+            WeightDisplay(
+                grams = grams,
+                isActual = true,
+                measuredOnDate = date,
+            )
+        }
+}
+
+fun computeSupplementPerFeedingMl(totalSupplementMl: Int, feedingCount: Int): Float? {
+    if (feedingCount <= 0 || totalSupplementMl <= 0) return null
+    val ratio = totalSupplementMl.toFloat() / feedingCount.toFloat()
+    return ratio.takeIf { it.isFinite() && it > 0f }
+}
+
+data class SummaryNoteEntry(
+    val date: LocalDate,
+    val timeMinutesOfDay: Int,
+    val note: String,
+    val orderIndex: Int = 0,
+)
+
+fun collectSummaryNotesFromSlots(slots: Iterable<FeedingSlot>): List<SummaryNoteEntry> =
+    slots
+        .asSequence()
+        .sortedWith(
+            compareBy<FeedingSlot>(
+                { it.dayDate },
+                { it.timeMinutesOfDay.coerceIn(0, 1439) },
+                { it.orderIndex },
+                { it.id },
+            ),
+        )
+        .mapNotNull { slot ->
+            val trimmed = slot.note.trim()
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                SummaryNoteEntry(
+                    date = slot.dayDate,
+                    timeMinutesOfDay = slot.timeMinutesOfDay.coerceIn(0, 1439),
+                    note = trimmed,
+                    orderIndex = slot.orderIndex,
+                )
+            }
+        }
+        .toList()
+
+fun collectSummaryNotesFromRecords(records: Iterable<DayRecord>): List<SummaryNoteEntry> =
+    collectSummaryNotesFromSlots(
+        records.flatMap { record ->
+            record.feedingSlots.map { slot ->
+                if (slot.dayDate == record.date) slot else slot.copy(dayDate = record.date)
+            }
+        },
+    )
+
+data class WeightDisplay(
+    val grams: Float,
+    val isActual: Boolean,
+    val measuredOnDate: LocalDate,
+)
+
+data class WeightDeltaSummary(
+    val currentWeightGrams: Float,
+    val currentDate: LocalDate,
+    val previousActualWeightGrams: Float? = null,
+    val previousActualDate: LocalDate? = null,
+    val deltaFromPreviousGrams: Int? = null,
+    val birthWeightGrams: Float? = null,
+    val birthDate: LocalDate? = null,
+    val deltaFromBirthGrams: Int? = null,
+) {
+    val isPreviousSameAsBirth: Boolean
+        get() = previousActualDate != null && birthDate != null && previousActualDate == birthDate
+
+    val hasAnyDelta: Boolean
+        get() = deltaFromPreviousGrams != null || deltaFromBirthGrams != null
+
+    val primaryDeltaGrams: Int
+        get() = deltaFromPreviousGrams ?: deltaFromBirthGrams ?: 0
+}
+
+data class ResolvedDaySummary(
+    val date: LocalDate,
+    val feedingCount: Int,
+    val hasBreastMilk: Boolean,
+    val supplementMl: Int,
+    val urineCount: Int,
+    val stoolCount: Int,
+    val weightDisplay: WeightDisplay?,
+    val hasAnyLoggedData: Boolean,
+) {
+    val supplementPerFeedingMl: Float?
+        get() = computeSupplementPerFeedingMl(supplementMl, feedingCount)
+}
+
+enum class TimeSeriesMetric {
+    FEEDINGS,
+    WEIGHT,
+    SUPPLEMENT_ML,
+    SUPPLEMENT_PER_FEEDING,
+    STOOL_COUNT,
+    URINE_COUNT,
+}
+
+enum class TimeSeriesRange(val daysCount: Int?) {
+    DAYS_7(7),
+    DAYS_14(14),
+    DAYS_30(30),
+    SELECTED_MONTH(null),
+}
+
+data class TimeSeriesPoint(
+    val date: LocalDate,
+    val value: Float?,
+    val isCarriedForward: Boolean = false,
+    val sourceDate: LocalDate? = null,
+    val hasRecord: Boolean = false,
+)
+
+data class SelectedDatesSummary(
+    val selectedDates: List<LocalDate>,
+    val loggedDaysCount: Int,
+    val totalFeedings: Int,
+    val totalSupplementMl: Int,
+    val totalUrineCount: Int,
+    val totalStoolCount: Int,
+    val latestWeight: WeightDisplay?,
+    val latestWeightDelta: WeightDeltaSummary?,
+    val notes: List<SummaryNoteEntry> = emptyList(),
+) {
+    val selectedDaysCount: Int
+        get() = selectedDates.size
+
+    val supplementPerFeedingMl: Float?
+        get() = computeSupplementPerFeedingMl(totalSupplementMl, totalFeedings)
+}

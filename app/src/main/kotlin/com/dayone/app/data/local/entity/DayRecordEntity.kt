@@ -1,0 +1,17 @@
+package com.dayone.app.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "day_records")
+data class DayRecordEntity(
+    @PrimaryKey
+    val date: String,
+    val hasBreastMilk: Boolean = false,
+    val supplementMl: Int = 0,
+    val supplementPerFeedingMl: Float? = null,
+    val urineCount: Int = 0,
+    val stoolCount: Int = 0,
+    val weightGrams: Float? = null,
+    val isActualWeightMeasurement: Boolean = false,
+)

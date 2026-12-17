@@ -1,0 +1,29 @@
+package com.dayone.app.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "feeding_slots",
+    foreignKeys = [
+        ForeignKey(
+            entity = DayRecordEntity::class,
+            parentColumns = ["date"],
+            childColumns = ["dayDate"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["dayDate"])],
+)
+data class FeedingSlotEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val dayDate: String,
+    val timeMinutesOfDay: Int,
+    val feedingType: String,
+    val amountMl: Int? = null,
+    val note: String = "",
+    val orderIndex: Int = 0,
+)

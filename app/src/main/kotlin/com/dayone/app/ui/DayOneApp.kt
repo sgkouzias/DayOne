@@ -1,0 +1,310 @@
+package com.dayone.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dayone.app.di.AppContainer
+import com.dayone.app.domain.formatter.BabyTitleFormatter
+import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.ui.calendar.CalendarScreen
+import com.dayone.app.ui.calendar.CalendarViewModel
+import com.dayone.app.ui.dayentry.DayEntryScreen
+import com.dayone.app.ui.dayentry.DayEntryViewModel
+import com.dayone.app.ui.navigation.DayOneRoute
+import com.dayone.app.ui.profile.BabyProfileScreen
+import com.dayone.app.ui.profile.BabyProfileViewModel
+import com.dayone.app.ui.sheets.GoogleSheetsSyncScreen
+import com.dayone.app.ui.sheets.GoogleSheetsSyncViewModel
+import com.dayone.app.ui.theme.DayOneMotion
+import com.dayone.app.ui.theme.DayOneTheme
+import com.dayone.app.ui.timeseries.TimeSeriesScreen
+import com.dayone.app.ui.timeseries.TimeSeriesViewModel
+import com.dayone.app.ui.welcome.WelcomeScreen
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+
+private sealed interface ProfileLoadState {
+    data object Loading : ProfileLoadState
+    data class Loaded(val profile: BabyProfile?) : ProfileLoadState
+}
+
+@Composable
+fun DayOneApp(container: AppContainer) {
+    val systemDark = isSystemInDarkTheme()
+    var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
+    val isDarkTheme = darkThemeOverride ?: systemDark
+
+    val profileStateFlow = remember(container) {
+        container.repository.observeBabyProfile().map<BabyProfile?, ProfileLoadState> {
+            ProfileLoadState.Loaded(it)
+        }
+    }
+    val profileLoadState by profileStateFlow.collectAsStateWithLifecycle(
+        initialValue = ProfileLoadState.Loading,
+    )
+
+    DayOneTheme(darkTheme = isDarkTheme) {
+        when (val loadedState = profileLoadState) {
+            ProfileLoadState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                )
+            }
+
+            is ProfileLoadState.Loaded -> {
+                DayOneNavHost(
+                    container = container,
+                    babyProfile = loadedState.profile,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = { darkThemeOverride = !isDarkTheme },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayOneNavHost(
+    container: AppContainer,
+    babyProfile: BabyProfile?,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+) {
+    val initialRoute = remember {
+        if (babyProfile?.isOnboardingCompleted == true) {
+            DayOneRoute.Welcome
+        } else {
+            DayOneRoute.BabyProfile(isOnboarding = true)
+        }
+    }
+    val backStack = remember { mutableStateListOf<DayOneRoute>(initialRoute) }
+    val currentRoute = backStack.lastOrNull() ?: initialRoute
+    val calendarSubtitle = BabyTitleFormatter.formatCalendarTitle(babyProfile)
+
+    fun popBackStack() {
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+    }
+
+    fun openCalendarAsRoot(vararg extraRoutes: DayOneRoute) {
+        backStack.clear()
+        backStack.add(DayOneRoute.Calendar)
+        backStack.addAll(extraRoutes)
+    }
+
+    BackHandler(enabled = backStack.size > 1) {
+        popBackStack()
+    }
+
+    AnimatedContent(
+        targetState = currentRoute,
+        transitionSpec = {
+            fadeIn(animationSpec = DayOneMotion.mediumTween()) togetherWith
+                fadeOut(animationSpec = DayOneMotion.exitTween())
+        },
+        label = "dayone_route_transition",
+    ) { route ->
+        when (route) {
+            is DayOneRoute.Welcome -> {
+                WelcomeScreen(
+                    isDarkTheme = isDarkTheme,
+                    calendarSubtitle = calendarSubtitle,
+                    onOpenCalendar = { openCalendarAsRoot() },
+                    onOpenTodayEntry = {
+                        openCalendarAsRoot(DayOneRoute.DayEntry(LocalDate.now()))
+                    },
+                    onOpenBabyProfile = {
+                        backStack.add(DayOneRoute.BabyProfile(isOnboarding = false))
+                    },
+                )
+            }
+
+            is DayOneRoute.BabyProfile -> {
+                val vm: BabyProfileViewModel = viewModel(
+                    key = "baby_profile_${route.sessionId}",
+                    factory = BabyProfileViewModel.factory(
+                        isOnboarding = route.isOnboarding,
+                        repository = container.repository,
+                        photoStore = container.babyPhotoStore,
+                    ),
+                )
+                val uiState by vm.uiState.collectAsStateWithLifecycle()
+
+                BabyProfileScreen(
+                    uiState = uiState,
+                    isDarkTheme = isDarkTheme,
+                    onBack = {
+                        vm.onDiscardTemporaryPhotos()
+                        popBackStack()
+                    },
+                    onNameChange = vm::onNameChange,
+                    onGenderSelect = vm::onGenderSelect,
+                    onBirthDateSelect = vm::onBirthDateSelect,
+                    onClearBirthDate = vm::onClearBirthDate,
+                    onPhotoPicked = vm::onPhotoPicked,
+                    onRemovePhoto = vm::onRemovePhoto,
+                    onToggleRecordAlerts = vm::onToggleRecordAlerts,
+                    onSave = {
+                        vm.onSave {
+                            if (route.isOnboarding) {
+                                openCalendarAsRoot()
+                            } else {
+                                popBackStack()
+                            }
+                        }
+                    },
+                    onSkipOnboarding = {
+                        vm.onSkipOnboarding {
+                            openCalendarAsRoot()
+                        }
+                    },
+                )
+            }
+
+            is DayOneRoute.Calendar -> {
+                val vm: CalendarViewModel = viewModel(
+                    factory = CalendarViewModel.factory(
+                        repository = container.repository,
+                        resolveWeightCarryForward = container.resolveWeightCarryForwardUseCase,
+                        computeWeightDelta = container.computeWeightDeltaUseCase,
+                        buildSelectedDatesSummary = container.buildSelectedDatesSummaryUseCase,
+                    ),
+                )
+                val uiState by vm.uiState.collectAsStateWithLifecycle()
+
+                CalendarScreen(
+                    uiState = uiState,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onPreviousMonth = vm::onPreviousMonth,
+                    onNextMonth = vm::onNextMonth,
+                    onGoToToday = vm::onGoToToday,
+                    onDayClick = { date ->
+                        backStack.add(DayOneRoute.DayEntry(date))
+                    },
+                    onToggleSelectionMode = vm::onToggleSelectionMode,
+                    onStartSelectionWithDate = vm::onStartSelectionWithDate,
+                    onToggleDateSelection = vm::onToggleDateSelection,
+                    onSetDateSelected = vm::onSetDateSelected,
+                    onClearSelection = vm::onClearSelection,
+                    onOpenTimeSeries = { month ->
+                        backStack.add(DayOneRoute.TimeSeries(month))
+                    },
+                    onOpenBabyProfile = {
+                        backStack.add(DayOneRoute.BabyProfile(isOnboarding = false))
+                    },
+                    onOpenGoogleSheetsSync = {
+                        backStack.add(DayOneRoute.GoogleSheetsSync)
+                    },
+                )
+            }
+
+            is DayOneRoute.GoogleSheetsSync -> {
+                val vm: GoogleSheetsSyncViewModel = viewModel(
+                    factory = GoogleSheetsSyncViewModel.factory(
+                        syncUseCase = container.syncGoogleSheetsUseCase,
+                        fileManager = container.googleSheetsFileManager,
+                    ),
+                )
+                val uiState by vm.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(Unit) {
+                    vm.refreshSummary()
+                }
+
+                GoogleSheetsSyncScreen(
+                    uiState = uiState,
+                    onBack = ::popBackStack,
+                    onExport = vm::onExport,
+                    buildShareIntent = container.googleSheetsFileManager::buildShareIntent,
+                    onImportFileSelected = vm::onImportFileSelected,
+                    onSelectStrategy = vm::onSelectStrategy,
+                    onConfirmImport = vm::onConfirmImport,
+                    onCancelPendingImport = vm::onCancelPendingImport,
+                    onDismissMessages = vm::onDismissMessages,
+                )
+            }
+
+            is DayOneRoute.DayEntry -> {
+                val vm: DayEntryViewModel = viewModel(
+                    key = "day_entry_${route.date}",
+                    factory = DayEntryViewModel.factory(
+                        initialDate = route.date,
+                        repository = container.repository,
+                        manageFeedingSlot = container.manageFeedingSlotUseCase,
+                        saveDayRecord = container.saveDayRecordUseCase,
+                        resolveWeightCarryForward = container.resolveWeightCarryForwardUseCase,
+                        detectHistoricalRecords = container.detectHistoricalRecordsUseCase,
+                        computeWeightDelta = container.computeWeightDeltaUseCase,
+                    ),
+                )
+                val uiState by vm.uiState.collectAsStateWithLifecycle()
+
+                DayEntryScreen(
+                    uiState = uiState,
+                    onBack = ::popBackStack,
+                    onSelectDate = vm::onSelectDate,
+                    onOpenAddSlot = vm::onOpenAddSlotDialog,
+                    onOpenEditSlot = vm::onOpenEditSlotDialog,
+                    onDismissSlotDialog = vm::onDismissSlotDialog,
+                    onSaveSlot = vm::onSaveSlot,
+                    onDeleteSlot = vm::onDeleteSlot,
+                    onToggleBreastMilk = vm::onToggleBreastMilk,
+                    onToggleUrineChecked = vm::onToggleUrineChecked,
+                    onUrineCountChange = vm::onUrineCountChange,
+                    onToggleStoolChecked = vm::onToggleStoolChecked,
+                    onStoolCountChange = vm::onStoolCountChange,
+                    onWeightGramsChange = vm::onWeightGramsChange,
+                    onClearTodayWeight = vm::onClearTodayWeight,
+                    onSaveRecord = vm::onSaveRecord,
+                    onDismissFeedback = vm::onDismissFeedback,
+                    onDismissRecordAlerts = vm::onDismissRecordAlerts,
+                )
+            }
+
+            is DayOneRoute.TimeSeries -> {
+                val vm: TimeSeriesViewModel = viewModel(
+                    key = "time_series_${route.referenceMonth}",
+                    factory = TimeSeriesViewModel.factory(
+                        initialReferenceMonth = route.referenceMonth,
+                        repository = container.repository,
+                        buildTimeSeries = container.buildTimeSeriesUseCase,
+                    ),
+                )
+                val uiState by vm.uiState.collectAsStateWithLifecycle()
+
+                TimeSeriesScreen(
+                    uiState = uiState,
+                    onBack = ::popBackStack,
+                    onSelectMetric = vm::onSelectMetric,
+                    onSelectRange = vm::onSelectRange,
+                    onShiftMonth = vm::onShiftReferenceMonth,
+                    onSelectPointIndex = vm::onSelectPointIndex,
+                    onOpenDayEntry = { date ->
+                        backStack.add(DayOneRoute.DayEntry(date))
+                    },
+                )
+            }
+        }
+    }
+}

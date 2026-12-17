@@ -1,0 +1,83 @@
+package com.dayone.app.data.repository
+
+import com.dayone.app.data.local.dao.DayOneDao
+import com.dayone.app.data.mapper.toActualWeightDisplay
+import com.dayone.app.data.mapper.toDomain
+import com.dayone.app.data.mapper.toEntity
+import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.domain.repository.DayOneRepository
+import com.dayone.app.domain.sheets.ImportStrategy
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+
+class DayOneRepositoryImpl(
+    private val dao: DayOneDao,
+) : DayOneRepository {
+
+    override fun observeBabyProfile(): Flow<BabyProfile?> =
+        dao.observeBabyProfile().map { it?.toDomain() }
+
+    override suspend fun getBabyProfile(): BabyProfile? =
+        dao.getBabyProfile()?.toDomain()
+
+    override suspend fun saveBabyProfile(profile: BabyProfile) {
+        dao.upsertBabyProfile(profile.toEntity())
+    }
+
+    override fun observeRecordsInRange(
+        startDate: LocalDate,
+        endDate: LocalDate,
+    ): Flow<List<DayRecord>> =
+        dao.observeRecordsInRange(startDate.toString(), endDate.toString())
+            .map { list -> list.map { it.toDomain() } }
+
+    override fun observeDayRecord(date: LocalDate): Flow<DayRecord?> =
+        dao.observeDayWithSlots(date.toString())
+            .map { it?.toDomain() }
+
+    override fun observeLatestActualWeightBefore(date: LocalDate): Flow<WeightDisplay?> =
+        dao.observeLatestActualWeightBefore(date.toString())
+            .map { it?.toActualWeightDisplay() }
+
+    override suspend fun getAllDayRecords(): List<DayRecord> =
+        dao.getAllRecordsWithSlots().map { it.toDomain() }
+
+    override suspend fun importDayRecords(records: List<DayRecord>, strategy: ImportStrategy) {
+        val mapped = records.map { record ->
+            val dayEntity = record.toEntity()
+            val slotEntities = record.feedingSlots.mapIndexed { idx, slot ->
+                slot.copy(id = 0L, dayDate = record.date, orderIndex = idx).toEntity()
+            }
+            dayEntity to slotEntities
+        }
+        when (strategy) {
+            ImportStrategy.MERGE_UPSERT -> dao.importDayRecordsMerge(mapped)
+            ImportStrategy.REPLACE_ALL -> dao.importDayRecordsReplaceAll(mapped)
+        }
+    }
+
+    override suspend fun getLatestActualWeightBefore(date: LocalDate): WeightDisplay? =
+        dao.getLatestActualWeightBefore(date.toString())?.toActualWeightDisplay()
+
+    override suspend fun getSlotCountForDay(date: LocalDate): Int =
+        dao.getSlotCountForDay(date.toString())
+
+    override suspend fun saveDayRecord(record: DayRecord) {
+        dao.upsertDayRecordAndSyncSupplement(record.toEntity())
+    }
+
+    override suspend fun addFeedingSlot(slot: FeedingSlot): Long =
+        dao.ensureDayAndInsertSlot(slot.toEntity())
+
+    override suspend fun updateFeedingSlot(slot: FeedingSlot) {
+        dao.updateSlotAndSyncTotal(slot.toEntity())
+    }
+
+    override suspend fun deleteFeedingSlot(slotId: Long) {
+        dao.deleteSlotAndSyncTotal(slotId)
+    }
+}

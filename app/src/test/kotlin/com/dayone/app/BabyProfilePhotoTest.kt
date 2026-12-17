@@ -1,0 +1,212 @@
+package com.dayone.app
+
+import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.storage.BabyPhotoStore
+import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.ui.calendar.buildCalendarUiState
+import com.dayone.app.ui.profile.BabyProfileViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BabyProfilePhotoTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `picking and saving photo persists path and cleans up unused files`() = runTest {
+        val repo = FakeDayOneRepository()
+        val store = FakeBabyPhotoStore()
+        val vm = BabyProfileViewModel(isOnboarding = true, repository = repo, photoStore = store)
+
+        vm.onNameChange("Μαρία")
+        vm.onGenderSelect(BabyGender.GIRL)
+        vm.onPhotoPicked("content://gallery/first")
+        vm.onPhotoPicked("content://gallery/second")
+
+        val secondPath = vm.uiState.value.photoPath
+        assertNotNull(secondPath)
+        assertTrue(store.storedPaths.contains(secondPath))
+
+        var savedCalled = false
+        vm.onSave { savedCalled = true }
+
+        assertTrue(savedCalled)
+        assertEquals(secondPath, repo.getBabyProfile()?.photoPath)
+        assertEquals(setOf(secondPath), store.storedPaths)
+    }
+
+    @Test
+    fun `removing photo clears persisted path and cleans up stored photos`() = runTest {
+        val repo = FakeDayOneRepository()
+        val store = FakeBabyPhotoStore(storedPaths = mutableSetOf("/data/files/baby_photos/existing.jpg"))
+        repo.saveBabyProfile(
+            BabyProfile(
+                name = "Νίκος",
+                gender = BabyGender.BOY,
+                birthDate = LocalDate.of(2026, 12, 1),
+                isOnboardingCompleted = true,
+                photoPath = "/data/files/baby_photos/existing.jpg",
+            ),
+        )
+
+        val vm = BabyProfileViewModel(isOnboarding = false, repository = repo, photoStore = store)
+        assertEquals("/data/files/baby_photos/existing.jpg", vm.uiState.value.photoPath)
+
+        vm.onRemovePhoto()
+        assertNull(vm.uiState.value.photoPath)
+
+        var savedCalled = false
+        vm.onSave { savedCalled = true }
+
+        assertTrue(savedCalled)
+        assertNull(repo.getBabyProfile()?.photoPath)
+        assertTrue(store.storedPaths.isEmpty())
+    }
+
+    @Test
+    fun `discarding temporary photos removes drafts without deleting persisted photo`() = runTest {
+        val persistedPath = "/data/files/baby_photos/saved.jpg"
+        val repo = FakeDayOneRepository()
+        val store = FakeBabyPhotoStore(storedPaths = mutableSetOf(persistedPath))
+        repo.saveBabyProfile(
+            BabyProfile(
+                name = "Ελένη",
+                gender = BabyGender.GIRL,
+                isOnboardingCompleted = true,
+                photoPath = persistedPath,
+            ),
+        )
+
+        val vm = BabyProfileViewModel(isOnboarding = false, repository = repo, photoStore = store)
+        vm.onPhotoPicked("content://gallery/draft")
+        val draftPath = vm.uiState.value.photoPath
+        assertNotNull(draftPath)
+        assertTrue(draftPath != persistedPath)
+        assertEquals(setOf(persistedPath, draftPath), store.storedPaths)
+
+        vm.onDiscardTemporaryPhotos()
+
+        assertEquals(setOf(persistedPath), store.storedPaths)
+        assertEquals(persistedPath, repo.getBabyProfile()?.photoPath)
+    }
+
+    @Test
+    fun `failed photo import shows error message and preserves prior photo path`() = runTest {
+        val persistedPath = "/data/files/baby_photos/saved.jpg"
+        val repo = FakeDayOneRepository()
+        val store = FakeBabyPhotoStore(
+            storedPaths = mutableSetOf(persistedPath),
+            shouldFailImport = true,
+        )
+        repo.saveBabyProfile(
+            BabyProfile(
+                name = "Γιάννης",
+                gender = BabyGender.BOY,
+                isOnboardingCompleted = true,
+                photoPath = persistedPath,
+            ),
+        )
+
+        val vm = BabyProfileViewModel(isOnboarding = false, repository = repo, photoStore = store)
+        vm.onPhotoPicked("content://gallery/corrupt")
+
+        assertFalse(vm.uiState.value.isProcessingPhoto)
+        assertEquals(persistedPath, vm.uiState.value.photoPath)
+        assertNotNull(vm.uiState.value.validationError)
+    }
+
+    @Test
+    fun `calendar ui state exposes baby photoPath and resets to null when removed`() {
+        val resolveWeight = ResolveWeightCarryForwardUseCase()
+        val month = YearMonth.of(2026, 12)
+        val birthDate = LocalDate.of(2026, 12, 10)
+        val photoPath = "/data/files/baby_photos/baby.jpg"
+
+        val withPhoto = buildCalendarUiState(
+            month = month,
+            today = LocalDate.of(2026, 12, 14),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = BabyProfile(
+                name = "Μαρία",
+                gender = BabyGender.GIRL,
+                birthDate = birthDate,
+                isOnboardingCompleted = true,
+                photoPath = photoPath,
+            ),
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        assertEquals(photoPath, withPhoto.babyProfile?.photoPath)
+        assertEquals("Ημερολόγιο της Μαρίας", withPhoto.calendarSubtitle)
+        assertEquals(birthDate, withPhoto.cells.single { it.isDayOne }.date)
+
+        val withoutPhoto = buildCalendarUiState(
+            month = month,
+            today = LocalDate.of(2026, 12, 14),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = BabyProfile(
+                name = "Μαρία",
+                gender = BabyGender.GIRL,
+                birthDate = birthDate,
+                isOnboardingCompleted = true,
+                photoPath = null,
+            ),
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        assertNull(withoutPhoto.babyProfile?.photoPath)
+    }
+}
+
+private class FakeBabyPhotoStore(
+    val storedPaths: MutableSet<String> = mutableSetOf(),
+    private val shouldFailImport: Boolean = false,
+) : BabyPhotoStore {
+
+    private var counter = 1
+
+    override suspend fun importPhoto(sourceUriString: String): Result<String> {
+        if (shouldFailImport) {
+            return Result.failure(IllegalStateException("Import failed"))
+        }
+        val path = "/data/files/baby_photos/imported_${counter++}.jpg"
+        storedPaths.add(path)
+        return Result.success(path)
+    }
+
+    override suspend fun deletePhoto(photoPath: String) {
+        storedPaths.remove(photoPath)
+    }
+
+    override suspend fun cleanupUnusedPhotos(activePhotoPath: String?) {
+        storedPaths.retainAll { it == activePhotoPath }
+    }
+}

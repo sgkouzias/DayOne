@@ -1,0 +1,539 @@
+package com.dayone.app.ui.dayentry
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.dayone.app.domain.formatter.DayShareSummaryInput
+import com.dayone.app.domain.formatter.SummaryShareFormatter
+import com.dayone.app.domain.formatter.WeightDeltaFormatter
+import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.TimeSeriesMetric
+import com.dayone.app.domain.model.WeightDeltaSummary
+import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.domain.model.collectSummaryNotesFromSlots
+import com.dayone.app.domain.model.computeSupplementPerFeedingMl
+import com.dayone.app.domain.repository.DayOneRepository
+import com.dayone.app.domain.repository.observeBirthActualWeight
+import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
+import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
+import com.dayone.app.domain.usecase.HistoricalRecordAlert
+import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
+import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.domain.usecase.SaveDayRecordUseCase
+import com.dayone.app.domain.usecase.SaveRecordResult
+import com.dayone.app.domain.usecase.SlotResult
+import com.dayone.app.ui.util.GreekFormatters
+import com.dayone.app.ui.util.singleViewModelFactory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.math.roundToInt
+
+data class DayEntryUiState(
+    val date: LocalDate,
+    val babyName: String? = null,
+    val feedingSlots: List<FeedingSlot> = emptyList(),
+    val hasBreastMilk: Boolean = false,
+    val urineCount: Int = 0,
+    val stoolCount: Int = 0,
+    val weightGramsText: String = "",
+    val isActualWeightSavedToday: Boolean = false,
+    val effectiveWeight: WeightDisplay? = null,
+    val weightDelta: WeightDeltaSummary? = null,
+    val validationMessage: String? = null,
+    val saveFeedbackMessage: String? = null,
+    val recordAlertLines: List<String> = emptyList(),
+    val isSlotDialogOpen: Boolean = false,
+    val editingSlot: FeedingSlot? = null,
+) {
+    val totalSupplementMl: Int
+        get() = feedingSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
+
+    val feedingCount: Int
+        get() = feedingSlots.size
+
+    val supplementPerFeedingMl: Float?
+        get() = computeSupplementPerFeedingMl(totalSupplementMl, feedingSlots.size)
+
+    val supplementPerFeedingLabel: String?
+        get() = supplementPerFeedingMl?.let(GreekFormatters::formatSupplementPerFeeding)
+
+    val supplementPerFeedingInlineSummary: String?
+        get() = supplementPerFeedingMl?.let(GreekFormatters::formatSupplementPerFeedingInlineSummary)
+
+    val shouldShowSupplementPerFeedingKpi: Boolean
+        get() = supplementPerFeedingMl != null
+
+    val weightDeltaLabel: String?
+        get() = weightDelta?.let(WeightDeltaFormatter::formatCompact)
+
+    val shareSummaryText: String
+        get() = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = babyName,
+                date = date,
+                feedingCount = feedingCount,
+                hasBreastMilk = hasBreastMilk,
+                totalSupplementMl = totalSupplementMl,
+                urineCount = urineCount,
+                stoolCount = stoolCount,
+                weightDisplay = effectiveWeight,
+                weightDelta = weightDelta,
+                notes = collectSummaryNotesFromSlots(feedingSlots),
+            ),
+        )
+
+    val previewWeightKg: Float?
+        get() = weightGramsText.trim().replace(',', '.').toFloatOrNull()
+            ?.takeIf { it > 0f }
+            ?.let { it / 1000f }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DayEntryViewModel(
+    initialDate: LocalDate,
+    private val repository: DayOneRepository,
+    private val manageFeedingSlot: ManageFeedingSlotUseCase,
+    private val saveDayRecord: SaveDayRecordUseCase,
+    private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase,
+    private val detectHistoricalRecords: DetectHistoricalRecordsUseCase = DetectHistoricalRecordsUseCase(),
+    private val computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
+) : ViewModel() {
+
+    private val selectedDate = MutableStateFlow(initialDate)
+    private val _uiState = MutableStateFlow(DayEntryUiState(date = initialDate))
+    val uiState: StateFlow<DayEntryUiState> = _uiState.asStateFlow()
+
+    private var hasUnsavedWeightEdit = false
+    private val notifiedKeysByDate = mutableMapOf<LocalDate, MutableSet<String>>()
+
+    private data class DayEntryObservedData(
+        val date: LocalDate,
+        val record: DayRecord?,
+        val priorWeight: WeightDisplay?,
+        val babyName: String?,
+        val birthActualWeight: WeightDisplay?,
+    )
+
+    init {
+        val birthActualWeightFlow = repository.observeBirthActualWeight()
+
+        viewModelScope.launch {
+            selectedDate
+                .flatMapLatest { date ->
+                    combine(
+                        repository.observeDayRecord(date),
+                        repository.observeLatestActualWeightBefore(date),
+                        repository.observeBabyProfile(),
+                        birthActualWeightFlow,
+                    ) { record, priorWeight, babyProfile, birthActualWeight ->
+                        DayEntryObservedData(
+                            date = date,
+                            record = record,
+                            priorWeight = priorWeight,
+                            babyName = babyProfile?.name,
+                            birthActualWeight = birthActualWeight,
+                        )
+                    }
+                }
+                .collect { observed ->
+                    val date = observed.date
+                    val record = observed.record
+                    val resolvedWeight = resolveWeightCarryForward.resolveForDay(record, observed.priorWeight)
+                    val isActual = record?.isActualWeightMeasurement == true && record.weightGrams != null
+                    val weightDelta = computeWeightDelta.computeForActualDay(
+                        record = record,
+                        priorActualWeight = observed.priorWeight,
+                        birthActualWeight = observed.birthActualWeight,
+                    )
+
+                    _uiState.update { prev ->
+                        val dateChanged = prev.date != date
+                        val nextWeightText = if (dateChanged || !hasUnsavedWeightEdit) {
+                            record?.weightGrams?.takeIf { isActual }?.roundToInt()?.toString().orEmpty()
+                        } else {
+                            prev.weightGramsText
+                        }
+
+                        prev.copy(
+                            date = date,
+                            babyName = observed.babyName,
+                            feedingSlots = record?.feedingSlots ?: emptyList(),
+                            hasBreastMilk = record?.hasBreastMilk ?: false,
+                            urineCount = record?.urineCount ?: 0,
+                            stoolCount = record?.stoolCount ?: 0,
+                            weightGramsText = nextWeightText,
+                            isActualWeightSavedToday = isActual,
+                            effectiveWeight = resolvedWeight,
+                            weightDelta = weightDelta,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onSelectDate(newDate: LocalDate) {
+        hasUnsavedWeightEdit = false
+        _uiState.update {
+            it.copy(
+                date = newDate,
+                validationMessage = null,
+                saveFeedbackMessage = null,
+                recordAlertLines = emptyList(),
+                isSlotDialogOpen = false,
+                editingSlot = null,
+            )
+        }
+        selectedDate.value = newDate
+    }
+
+    fun onToggleBreastMilk(enabled: Boolean) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val record = buildRecordFromState(state.copy(hasBreastMilk = enabled))
+            if (record != null) {
+                saveDayRecord(record)
+                _uiState.update { it.copy(hasBreastMilk = enabled, validationMessage = null) }
+            }
+        }
+    }
+
+    fun onToggleUrineChecked(checked: Boolean) {
+        val targetCount = if (checked) {
+            _uiState.value.urineCount.coerceAtLeast(1)
+        } else {
+            0
+        }
+        onUrineCountChange(targetCount)
+    }
+
+    fun onUrineCountChange(newCount: Int) {
+        val clamped = newCount.coerceAtLeast(0)
+        updateDiaperCount { it.copy(urineCount = clamped) }
+    }
+
+    fun onToggleStoolChecked(checked: Boolean) {
+        val targetCount = if (checked) {
+            _uiState.value.stoolCount.coerceAtLeast(1)
+        } else {
+            0
+        }
+        onStoolCountChange(targetCount)
+    }
+
+    fun onStoolCountChange(newCount: Int) {
+        val clamped = newCount.coerceAtLeast(0)
+        updateDiaperCount { it.copy(stoolCount = clamped) }
+    }
+
+    private fun updateDiaperCount(updateState: (DayEntryUiState) -> DayEntryUiState) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val nextState = updateState(state)
+            val record = buildRecordFromState(nextState)
+            if (record != null) {
+                val previous = repository.observeDayRecord(state.date).first()
+                if (saveDayRecord(record) is SaveRecordResult.Success) {
+                    _uiState.update { updateState(it).copy(validationMessage = null) }
+                    evaluateAndEmitRecordAlerts(
+                        savedRecord = record.copy(isActualWeightMeasurement = record.weightGrams != null),
+                        previousRecordForDate = previous,
+                    )
+                }
+            } else {
+                _uiState.update(updateState)
+            }
+        }
+    }
+
+    fun onWeightGramsChange(raw: String) {
+        val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
+        hasUnsavedWeightEdit = true
+        _uiState.update {
+            it.copy(
+                weightGramsText = filtered,
+                validationMessage = null,
+                saveFeedbackMessage = null,
+            )
+        }
+    }
+
+    fun onClearTodayWeight() {
+        viewModelScope.launch {
+            hasUnsavedWeightEdit = false
+            val state = _uiState.value
+            val record = DayRecord(
+                date = state.date,
+                hasBreastMilk = state.hasBreastMilk,
+                urineCount = state.urineCount,
+                stoolCount = state.stoolCount,
+                weightGrams = null,
+                isActualWeightMeasurement = false,
+                feedingSlots = state.feedingSlots,
+            )
+            saveDayRecord(record)
+            _uiState.update {
+                it.copy(
+                    weightGramsText = "",
+                    isActualWeightSavedToday = false,
+                    validationMessage = null,
+                    saveFeedbackMessage = "Η σημερινή ζύγιση καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης ζύγισης.",
+                )
+            }
+        }
+    }
+
+    fun onSaveRecord() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val record = buildRecordFromState(state)
+            if (record == null) {
+                _uiState.update {
+                    it.copy(
+                        validationMessage = "Ελέγξτε την τιμή βάρους (θετικός αριθμός σε γραμμάρια > 0).",
+                        saveFeedbackMessage = null,
+                    )
+                }
+                return@launch
+            }
+
+            val previous = repository.observeDayRecord(state.date).first()
+            when (val result = saveDayRecord(record)) {
+                is SaveRecordResult.Success -> {
+                    hasUnsavedWeightEdit = false
+                    _uiState.update {
+                        it.copy(
+                            validationMessage = null,
+                            saveFeedbackMessage = "Οι καταχωρήσεις για ${GreekFormatters.formatShortDate(state.date)} αποθηκεύτηκαν.",
+                        )
+                    }
+                    evaluateAndEmitRecordAlerts(
+                        savedRecord = record.copy(isActualWeightMeasurement = record.weightGrams != null),
+                        previousRecordForDate = previous,
+                    )
+                }
+
+                is SaveRecordResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                            saveFeedbackMessage = null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onOpenAddSlotDialog() {
+        val state = _uiState.value
+        val now = LocalTime.now()
+        _uiState.update {
+            it.copy(
+                isSlotDialogOpen = true,
+                editingSlot = FeedingSlot(
+                    id = 0L,
+                    dayDate = state.date,
+                    timeMinutesOfDay = now.hour * 60 + now.minute,
+                    feedingType = if (state.hasBreastMilk) FeedingType.BREAST else FeedingType.SUPPLEMENT,
+                    amountMl = null,
+                    note = "",
+                ),
+                validationMessage = null,
+            )
+        }
+    }
+
+    fun onOpenEditSlotDialog(slot: FeedingSlot) {
+        _uiState.update {
+            it.copy(
+                isSlotDialogOpen = true,
+                editingSlot = slot,
+                validationMessage = null,
+            )
+        }
+    }
+
+    fun onDismissSlotDialog() {
+        _uiState.update {
+            it.copy(
+                isSlotDialogOpen = false,
+                editingSlot = null,
+            )
+        }
+    }
+
+    fun onSaveSlot(
+        timeMinutesOfDay: Int,
+        feedingType: FeedingType,
+        amountMlRaw: String,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val editing = state.editingSlot ?: return@launch
+            val trimmedAmount = amountMlRaw.trim()
+            val parsedAmount = if (trimmedAmount.isEmpty()) {
+                null
+            } else {
+                trimmedAmount.toIntOrNull() ?: run {
+                    _uiState.update {
+                        it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός >= 0.")
+                    }
+                    return@launch
+                }
+            }
+
+            val slot = editing.copy(
+                dayDate = state.date,
+                timeMinutesOfDay = timeMinutesOfDay,
+                feedingType = feedingType,
+                amountMl = parsedAmount,
+                note = note,
+            )
+
+            val previous = repository.observeDayRecord(state.date).first()
+            val result = if (editing.id == 0L) {
+                manageFeedingSlot.addSlot(slot)
+            } else {
+                manageFeedingSlot.updateSlot(slot)
+            }
+
+            when (result) {
+                is SlotResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isSlotDialogOpen = false,
+                            editingSlot = null,
+                            validationMessage = null,
+                            saveFeedbackMessage = null,
+                        )
+                    }
+                    val updated = repository.observeDayRecord(state.date).first()
+                    if (updated != null) {
+                        evaluateAndEmitRecordAlerts(
+                            savedRecord = updated,
+                            previousRecordForDate = previous,
+                        )
+                    }
+                }
+
+                is SlotResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isSlotDialogOpen = false,
+                            editingSlot = null,
+                            validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onDeleteSlot(slotId: Long) {
+        viewModelScope.launch {
+            manageFeedingSlot.deleteSlot(slotId)
+            _uiState.update { it.copy(validationMessage = null) }
+        }
+    }
+
+    fun onDismissFeedback() {
+        _uiState.update {
+            it.copy(
+                validationMessage = null,
+                saveFeedbackMessage = null,
+                recordAlertLines = emptyList(),
+            )
+        }
+    }
+
+    fun onDismissRecordAlerts() {
+        _uiState.update { it.copy(recordAlertLines = emptyList()) }
+    }
+
+    private suspend fun evaluateAndEmitRecordAlerts(
+        savedRecord: DayRecord,
+        previousRecordForDate: DayRecord?,
+    ) {
+        val alertsEnabled = repository.getBabyProfile()?.recordAlertsEnabled ?: true
+        if (!alertsEnabled) return
+
+        val allRecords = repository.getAllDayRecords()
+        val alerts = detectHistoricalRecords.detect(
+            candidateRecord = savedRecord,
+            allHistoricalRecords = allRecords,
+            previousRecordForDate = previousRecordForDate,
+        )
+        if (alerts.isEmpty()) return
+
+        val notifiedForDate = notifiedKeysByDate.getOrPut(savedRecord.date) { mutableSetOf() }
+        val freshAlerts = alerts.filter { alert ->
+            val key = alertKey(alert)
+            notifiedForDate.add(key)
+        }
+        if (freshAlerts.isNotEmpty()) {
+            val lines = freshAlerts.map(detectHistoricalRecords::formatAlertLine)
+            _uiState.update { it.copy(recordAlertLines = lines) }
+        }
+    }
+
+    private fun alertKey(alert: HistoricalRecordAlert): String {
+        val quantized = when (alert.metric) {
+            TimeSeriesMetric.SUPPLEMENT_PER_FEEDING -> (alert.newValue * 10f).roundToInt()
+            else -> alert.newValue.roundToInt()
+        }
+        return "${alert.metric.name}:${alert.type.name}:$quantized"
+    }
+
+    private fun buildRecordFromState(state: DayEntryUiState): DayRecord? {
+        val weightTrimmed = state.weightGramsText.trim().replace(',', '.')
+        val weightGrams = if (weightTrimmed.isEmpty()) {
+            null
+        } else {
+            weightTrimmed.toFloatOrNull() ?: return null
+        }
+
+        return DayRecord(
+            date = state.date,
+            hasBreastMilk = state.hasBreastMilk,
+            urineCount = state.urineCount,
+            stoolCount = state.stoolCount,
+            weightGrams = weightGrams,
+            isActualWeightMeasurement = weightGrams != null,
+            feedingSlots = state.feedingSlots,
+        )
+    }
+
+    companion object {
+        fun factory(
+            initialDate: LocalDate,
+            repository: DayOneRepository,
+            manageFeedingSlot: ManageFeedingSlotUseCase,
+            saveDayRecord: SaveDayRecordUseCase,
+            resolveWeightCarryForward: ResolveWeightCarryForwardUseCase,
+            detectHistoricalRecords: DetectHistoricalRecordsUseCase = DetectHistoricalRecordsUseCase(),
+            computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
+        ): ViewModelProvider.Factory = singleViewModelFactory {
+            DayEntryViewModel(
+                initialDate = initialDate,
+                repository = repository,
+                manageFeedingSlot = manageFeedingSlot,
+                saveDayRecord = saveDayRecord,
+                resolveWeightCarryForward = resolveWeightCarryForward,
+                detectHistoricalRecords = detectHistoricalRecords,
+                computeWeightDelta = computeWeightDelta,
+            )
+        }
+    }
+}

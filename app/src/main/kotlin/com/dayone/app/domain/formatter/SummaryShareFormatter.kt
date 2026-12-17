@@ -1,0 +1,260 @@
+package com.dayone.app.domain.formatter
+
+import com.dayone.app.domain.model.SelectedDatesSummary
+import com.dayone.app.domain.model.SummaryNoteEntry
+import com.dayone.app.domain.model.WeightDeltaSummary
+import com.dayone.app.domain.model.WeightDisplay
+import com.dayone.app.domain.model.computeSupplementPerFeedingMl
+import java.time.LocalDate
+
+data class DayShareSummaryInput(
+    val babyName: String?,
+    val date: LocalDate,
+    val feedingCount: Int,
+    val hasBreastMilk: Boolean,
+    val totalSupplementMl: Int,
+    val urineCount: Int,
+    val stoolCount: Int,
+    val weightDisplay: WeightDisplay?,
+    val weightDelta: WeightDeltaSummary?,
+    val notes: List<SummaryNoteEntry> = emptyList(),
+)
+
+data class PeriodShareSummaryInput(
+    val babyName: String?,
+    val periodLabel: String,
+    val loggedDaysCount: Int,
+    val totalFeedings: Int,
+    val totalSupplementMl: Int,
+    val totalUrineCount: Int,
+    val totalStoolCount: Int,
+    val latestWeight: WeightDisplay?,
+    val latestWeightDelta: WeightDeltaSummary?,
+    val notes: List<SummaryNoteEntry> = emptyList(),
+)
+
+data class SelectedDatesShareSummaryInput(
+    val babyName: String?,
+    val summary: SelectedDatesSummary,
+)
+
+/**
+ * Formats factual Greek text summaries for sharing or copying to the clipboard.
+ */
+object SummaryShareFormatter {
+
+    fun formatDaySummary(input: DayShareSummaryInput): String {
+        val lines = mutableListOf<String>()
+        lines += "DayOne • Σύνοψη ημέρας"
+        normalizeWhitespace(input.babyName)?.let { lines += "Νεογνό: $it" }
+        lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(input.date)}"
+        lines += ""
+
+        val breastMilkSuffix = if (input.hasBreastMilk) " (με μητρικό γάλα)" else ""
+        lines += "• Θηλασμοί: ${input.feedingCount}$breastMilkSuffix"
+
+        val kpi = computeSupplementPerFeedingMl(input.totalSupplementMl, input.feedingCount)
+        lines += formatSupplementLine(input.totalSupplementMl, kpi)
+
+        lines += "• Πάνες: Ούρηση ${input.urineCount} • Κένωση ${input.stoolCount}"
+
+        lines += formatWeightLine(
+            weight = input.weightDisplay,
+            delta = input.weightDelta,
+            includeActualDate = false,
+        )
+
+        appendNotesSection(lines, input.notes, includeDate = false)
+
+        return lines.joinToString("\n")
+    }
+
+    fun formatPeriodSummary(input: PeriodShareSummaryInput): String {
+        val lines = mutableListOf<String>()
+        lines += "DayOne • Σύνοψη περιόδου"
+        normalizeWhitespace(input.babyName)?.let { lines += "Νεογνό: $it" }
+
+        val daysSuffix = if (input.loggedDaysCount > 0) {
+            val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
+            " (${input.loggedDaysCount} $unit)"
+        } else {
+            ""
+        }
+        lines += "Περίοδος: ${input.periodLabel}$daysSuffix"
+        lines += ""
+
+        lines += "• Θηλασμοί: ${input.totalFeedings}"
+
+        val kpi = computeSupplementPerFeedingMl(input.totalSupplementMl, input.totalFeedings)
+        lines += formatSupplementLine(input.totalSupplementMl, kpi)
+
+        lines += "• Πάνες: Ούρηση ${input.totalUrineCount} • Κένωση ${input.totalStoolCount}"
+
+        lines += formatWeightLine(
+            weight = input.latestWeight,
+            delta = input.latestWeightDelta,
+            includeActualDate = true,
+        )
+
+        appendNotesSection(lines, input.notes, includeDate = true)
+
+        return lines.joinToString("\n")
+    }
+
+    fun formatSelectedDatesLabel(dates: Collection<LocalDate>): String {
+        val sorted = dates.distinct().sorted()
+        if (sorted.isEmpty()) return ""
+        if (sorted.size == 1) return DATE_NUMERIC_FORMATTER.format(sorted.first())
+
+        val runs = mutableListOf<Pair<LocalDate, LocalDate>>()
+        var runStart = sorted.first()
+        var runEnd = sorted.first()
+        for (i in 1 until sorted.size) {
+            val current = sorted[i]
+            if (runEnd.plusDays(1) == current) {
+                runEnd = current
+            } else {
+                runs += runStart to runEnd
+                runStart = current
+                runEnd = current
+            }
+        }
+        runs += runStart to runEnd
+
+        val sameYear = sorted.first().year == sorted.last().year
+        if (runs.size == 1) {
+            val (start, end) = runs.first()
+            return if (sameYear) {
+                "${DAY_MONTH_SHORT_FORMATTER.format(start)} – ${DATE_NUMERIC_FORMATTER.format(end)}"
+            } else {
+                "${DATE_NUMERIC_FORMATTER.format(start)} – ${DATE_NUMERIC_FORMATTER.format(end)}"
+            }
+        }
+
+        return if (sameYear) {
+            val parts = runs.joinToString(", ") { (s, e) ->
+                if (s == e) {
+                    DAY_MONTH_SHORT_FORMATTER.format(s)
+                } else {
+                    "${DAY_MONTH_SHORT_FORMATTER.format(s)}–${DAY_MONTH_SHORT_FORMATTER.format(e)}"
+                }
+            }
+            "$parts (${sorted.first().year})"
+        } else {
+            runs.joinToString(", ") { (s, e) ->
+                if (s == e) {
+                    DATE_NUMERIC_FORMATTER.format(s)
+                } else {
+                    "${DATE_NUMERIC_FORMATTER.format(s)}–${DATE_NUMERIC_FORMATTER.format(e)}"
+                }
+            }
+        }
+    }
+
+    fun formatSelectedDatesSummary(input: SelectedDatesShareSummaryInput): String {
+        val summary = input.summary
+        val lines = mutableListOf<String>()
+        lines += "DayOne • Σύνοψη επιλεγμένων ημερών"
+        normalizeWhitespace(input.babyName)?.let { lines += "Νεογνό: $it" }
+
+        val datesLabel = formatSelectedDatesLabel(summary.selectedDates)
+        val selectedUnit = if (summary.selectedDaysCount == 1) "ημέρα" else "ημέρες"
+        val daysSuffix = when {
+            summary.selectedDaysCount <= 0 -> ""
+            summary.loggedDaysCount == summary.selectedDaysCount ->
+                " (${summary.selectedDaysCount} $selectedUnit)"
+            summary.loggedDaysCount == 0 ->
+                " (${summary.selectedDaysCount} $selectedUnit • χωρίς καταγραφές)"
+            else ->
+                " (${summary.selectedDaysCount} $selectedUnit • ${summary.loggedDaysCount} με καταγραφή)"
+        }
+        lines += "Ημερομηνίες: $datesLabel$daysSuffix"
+        lines += ""
+
+        lines += "• Θηλασμοί: ${summary.totalFeedings}"
+        lines += formatSupplementLine(summary.totalSupplementMl, summary.supplementPerFeedingMl)
+        lines += "• Πάνες: Ούρηση ${summary.totalUrineCount} • Κένωση ${summary.totalStoolCount}"
+
+        lines += formatWeightLine(
+            weight = summary.latestWeight,
+            delta = summary.latestWeightDelta,
+            includeActualDate = true,
+        )
+
+        appendNotesSection(lines, summary.notes, includeDate = true)
+
+        return lines.joinToString("\n")
+    }
+
+    private fun formatSupplementLine(totalSupplementMl: Int, kpi: Float?): String =
+        if (kpi != null) {
+            "• Συμπλήρωμα: $totalSupplementMl ml (${SupplementKpiFormatter.formatCompact(kpi)})"
+        } else {
+            "• Συμπλήρωμα: $totalSupplementMl ml"
+        }
+
+    private fun formatWeightLine(
+        weight: WeightDisplay?,
+        delta: WeightDeltaSummary?,
+        includeActualDate: Boolean,
+    ): String {
+        if (weight == null) {
+            return "• Βάρος: Δεν έχει καταχωρηθεί"
+        }
+        val gramsAndKg = formatWeightGramsAndKg(weight.grams)
+        return if (weight.isActual) {
+            val datePart = if (includeActualDate) " (${DATE_NUMERIC_FORMATTER.format(weight.measuredOnDate)})" else ""
+            val deltaPart = delta?.takeIf { it.hasAnyDelta }
+                ?.let { " (${WeightDeltaFormatter.formatCompact(it)})" }
+                .orEmpty()
+            "• Βάρος: $gramsAndKg — πραγματική ζύγιση$datePart$deltaPart"
+        } else {
+            "• Βάρος: $gramsAndKg — από προηγούμενη ζύγιση (${DATE_NUMERIC_FORMATTER.format(weight.measuredOnDate)})"
+        }
+    }
+
+    private fun appendNotesSection(
+        lines: MutableList<String>,
+        notes: List<SummaryNoteEntry>,
+        includeDate: Boolean,
+    ) {
+        val normalized = notes
+            .mapIndexedNotNull { originalIndex, entry ->
+                val cleaned = normalizeWhitespace(entry.note) ?: return@mapIndexedNotNull null
+                originalIndex to entry.copy(
+                    timeMinutesOfDay = entry.timeMinutesOfDay.coerceIn(0, 1439),
+                    note = cleaned,
+                )
+            }
+            .sortedWith(
+                compareBy<Pair<Int, SummaryNoteEntry>>(
+                    { it.second.date },
+                    { it.second.timeMinutesOfDay },
+                    { it.second.orderIndex },
+                    { it.first },
+                ),
+            )
+            .map { it.second }
+
+        if (normalized.isEmpty()) return
+
+        val spansMultipleYears = includeDate &&
+            normalized.first().date.year != normalized.last().date.year
+
+        lines += ""
+        lines += "Σημειώσεις:"
+        for (entry in normalized) {
+            val timeText = formatTimeMinutes(entry.timeMinutesOfDay)
+            lines += if (includeDate) {
+                val dateText = if (spansMultipleYears) {
+                    DATE_NUMERIC_FORMATTER.format(entry.date)
+                } else {
+                    DAY_MONTH_SHORT_FORMATTER.format(entry.date)
+                }
+                "• $dateText $timeText — ${entry.note}"
+            } else {
+                "• $timeText — ${entry.note}"
+            }
+        }
+    }
+}

@@ -1,0 +1,378 @@
+package com.dayone.app.ui.profile
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Boy
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Girl
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.ui.components.AutoSizeSingleLineText
+import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.theme.performToggle
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BabyProfileScreen(
+    uiState: BabyProfileUiState,
+    isDarkTheme: Boolean,
+    onBack: () -> Unit,
+    onNameChange: (String) -> Unit,
+    onGenderSelect: (BabyGender) -> Unit,
+    onBirthDateSelect: (LocalDate) -> Unit,
+    onClearBirthDate: () -> Unit,
+    onPhotoPicked: (String) -> Unit,
+    onRemovePhoto: () -> Unit,
+    onToggleRecordAlerts: (Boolean) -> Unit,
+    onSave: () -> Unit,
+    onSkipOnboarding: () -> Unit,
+) {
+    var showDatePicker by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+
+    BackHandler(enabled = !uiState.isOnboarding) {
+        onBack()
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onPhotoPicked(uri.toString())
+        }
+    }
+
+    val launchPhotoPicker = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
+    }
+
+    if (showDatePicker) {
+        val initialMillis = remember(uiState.birthDate) {
+            (uiState.birthDate ?: LocalDate.now())
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedMillis = datePickerState.selectedDateMillis
+                        if (selectedMillis != null) {
+                            val selectedDate = Instant.ofEpochMilli(selectedMillis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                            onBirthDateSelect(selectedDate)
+                        }
+                        showDatePicker = false
+                    },
+                ) {
+                    Text(
+                        text = "Επιλογή",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(
+                        text = "Άκυρο",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            if (!uiState.isOnboarding) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Πίσω",
+                            )
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = "Στοιχεία νεογνού",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+            }
+        },
+    ) { innerPadding ->
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .then(
+                        if (uiState.isOnboarding) {
+                            Modifier.statusBarsPadding().navigationBarsPadding()
+                        } else {
+                            Modifier.navigationBarsPadding()
+                        },
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (uiState.isOnboarding) {
+                    OnboardingHeader()
+                }
+
+                BabyPhotoPickerSection(
+                    photoPath = uiState.photoPath,
+                    isProcessing = uiState.isProcessingPhoto,
+                    onPickPhoto = launchPhotoPicker,
+                    onRemovePhoto = onRemovePhoto,
+                )
+
+                TitlePreviewCard(
+                    previewTitle = uiState.previewTitle,
+                    photoPath = uiState.photoPath,
+                    birthDate = uiState.birthDate,
+                    isDarkTheme = isDarkTheme,
+                )
+
+                // Baby name
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = uiState.nameInput,
+                        onValueChange = onNameChange,
+                        label = { Text("Όνομα νεογνού") },
+                        placeholder = { Text("π.χ. Νίκος ή Μαρία (προαιρετικό)") },
+                        supportingText = {
+                            Text("Μπορείτε να το συμπληρώσετε ή να το τροποποιήσετε αργότερα.")
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                // Gender selection
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Φύλο",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        GenderOptionCard(
+                            label = "Αγόρι",
+                            icon = Icons.Rounded.Boy,
+                            selected = uiState.selectedGender == BabyGender.BOY,
+                            onClick = { onGenderSelect(BabyGender.BOY) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        GenderOptionCard(
+                            label = "Κορίτσι",
+                            icon = Icons.Rounded.Girl,
+                            selected = uiState.selectedGender == BabyGender.GIRL,
+                            onClick = { onGenderSelect(BabyGender.GIRL) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // Birth date (DayOne)
+                BirthDateSection(
+                    birthDate = uiState.birthDate,
+                    isDarkTheme = isDarkTheme,
+                    onOpenPicker = { showDatePicker = true },
+                    onSelectToday = { onBirthDateSelect(LocalDate.now()) },
+                    onClearDate = onClearBirthDate,
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        0.75.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AutoSizeSingleLineText(
+                            text = "Ειδοποιήσεις ιστορικών ρεκόρ",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            minFontSize = 11.sp,
+                            maxFontSize = 14.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = uiState.recordAlertsEnabled,
+                            onCheckedChange = { checked ->
+                                haptic.performToggle(checked)
+                                onToggleRecordAlerts(checked)
+                            },
+                        )
+                    }
+                }
+
+                if (uiState.validationError != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = uiState.validationError,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = {
+                        haptic.performConfirm()
+                        onSave()
+                    },
+                    enabled = !uiState.isSaving && !uiState.isProcessingPhoto,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (uiState.isOnboarding) "Αποθήκευση & Συνέχεια" else "Αποθήκευση αλλαγών",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (uiState.isOnboarding) {
+                    TextButton(
+                        onClick = onSkipOnboarding,
+                        enabled = !uiState.isSaving,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Παράλειψη προς το παρόν",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+    }
+}
