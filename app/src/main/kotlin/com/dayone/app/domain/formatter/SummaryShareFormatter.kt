@@ -24,6 +24,7 @@ data class DayShareSummaryInput(
 
 data class PeriodShareSummaryInput(
     val babyName: String?,
+    val babyGender: BabyGender? = null,
     val periodLabel: String,
     val loggedDaysCount: Int,
     val totalFeedings: Int,
@@ -79,8 +80,11 @@ object SummaryShareFormatter {
 
     fun formatPeriodSummary(input: PeriodShareSummaryInput): String {
         val lines = mutableListOf<String>()
-        lines += "DayOne • Σύνοψη περιόδου"
-        normalizeWhitespace(input.babyName)?.let { lines += "Νεογνό: $it" }
+        lines += formatSummaryHeaderTitle(
+            prefix = "Σύνοψη μήνα",
+            babyName = input.babyName,
+            babyGender = input.babyGender,
+        )
 
         val daysSuffix = if (input.loggedDaysCount > 0) {
             val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
@@ -88,8 +92,8 @@ object SummaryShareFormatter {
         } else {
             ""
         }
-        lines += "Περίοδος: ${input.periodLabel}$daysSuffix"
-        lines += ""
+        lines += "Μήνας: ${input.periodLabel}$daysSuffix"
+        lines += SUMMARY_DIVIDER
 
         lines += "• Θηλασμοί: ${input.totalFeedings}"
 

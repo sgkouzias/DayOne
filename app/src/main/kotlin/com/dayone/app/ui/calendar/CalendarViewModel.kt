@@ -94,6 +94,7 @@ data class CalendarUiState(
         get() = SummaryShareFormatter.formatPeriodSummary(
             PeriodShareSummaryInput(
                 babyName = babyProfile?.name,
+                babyGender = babyProfile?.gender,
                 periodLabel = GreekFormatters.formatMonthYear(displayedMonth),
                 loggedDaysCount = loggedDaysCount,
                 totalFeedings = monthTotalFeedings,

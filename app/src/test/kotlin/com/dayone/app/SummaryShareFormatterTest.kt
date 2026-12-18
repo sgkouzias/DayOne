@@ -153,9 +153,15 @@ class SummaryShareFormatterTest {
             ),
         )
 
-        assertTrue(withKpi.contains("DayOne • Σύνοψη περιόδου"))
-        assertTrue(withKpi.contains("Νεογνό: Μαρία"))
-        assertTrue(withKpi.contains("Περίοδος: Δεκέμβριος 2026 (10 ημέρες)"))
+        val withKpiLines = withKpi.lines()
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΜΑΡΙΑΣ", withKpiLines[0])
+        assertEquals("Μήνας: Δεκέμβριος 2026 (10 ημέρες)", withKpiLines[1])
+        assertEquals("────────────────────", withKpiLines[2])
+        assertTrue(withKpiLines[3].startsWith("• Θηλασμοί:"))
+        assertFalse(withKpi.contains("DayOne • Σύνοψη περιόδου"))
+        assertFalse(withKpi.contains("Νεογνό:"))
+        assertFalse(withKpi.contains("Περίοδος:"))
+        assertFalse(withKpi.contains("*"))
         assertTrue(withKpi.contains("Θηλασμοί: 60"))
         assertTrue(withKpi.contains("Συμπλήρωμα: 1500 ml (25 ml/θηλ.)"))
         assertTrue(withKpi.contains("Πάνες: Ούρηση 48 • Κένωση 18"))
@@ -179,7 +185,12 @@ class SummaryShareFormatterTest {
             ),
         )
 
-        assertTrue(zeroSupplement.contains("Περίοδος: Δεκέμβριος 2026 (1 ημέρα)"))
+        val zeroLines = zeroSupplement.lines()
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ", zeroLines[0])
+        assertEquals("Μήνας: Δεκέμβριος 2026 (1 ημέρα)", zeroLines[1])
+        assertEquals("────────────────────", zeroLines[2])
+        assertFalse(zeroSupplement.contains("Νεογνό:"))
+        assertFalse(zeroSupplement.contains("Περίοδος:"))
         assertTrue(zeroSupplement.contains("Συμπλήρωμα: 0 ml"))
         assertFalse(zeroSupplement.contains("ml/θηλ."))
         assertTrue(zeroSupplement.contains("από προηγούμενη ζύγιση (29/11/2026)"))
@@ -612,5 +623,196 @@ class SummaryShareFormatterTest {
         val unstyled = buildStyledSummaryText(summaryText, boldLineCount = 0)
         assertEquals(summaryText, unstyled.text)
         assertTrue(unstyled.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun `formatPeriodSummary formats personal genitive header with and without gender and handles fallbacks`() {
+        val girlWithGender = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 13,
+                totalFeedings = 80,
+                totalSupplementMl = 400,
+                totalUrineCount = 60,
+                totalStoolCount = 24,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ", girlWithGender.lines()[0])
+        assertEquals("Μήνας: Δεκέμβριος 2026 (13 ημέρες)", girlWithGender.lines()[1])
+        assertEquals("────────────────────", girlWithGender.lines()[2])
+
+        val girlWithoutGender = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = null,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 13,
+                totalFeedings = 80,
+                totalSupplementMl = 400,
+                totalUrineCount = 60,
+                totalStoolCount = 24,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ", girlWithoutGender.lines()[0])
+
+        val boyWithGender = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "Γιάννης",
+                babyGender = BabyGender.BOY,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 5,
+                totalFeedings = 30,
+                totalSupplementMl = 0,
+                totalUrineCount = 20,
+                totalStoolCount = 8,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΓΙΑΝΝΗ", boyWithGender.lines()[0])
+
+        val blankName = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "   ",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 0,
+                totalFeedings = 0,
+                totalSupplementMl = 0,
+                totalUrineCount = 0,
+                totalStoolCount = 0,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ", blankName.lines()[0])
+        assertEquals("Μήνας: Δεκέμβριος 2026", blankName.lines()[1])
+        assertEquals("────────────────────", blankName.lines()[2])
+
+        val nullName = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = null,
+                babyGender = null,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 1,
+                totalFeedings = 4,
+                totalSupplementMl = 0,
+                totalUrineCount = 3,
+                totalStoolCount = 1,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ", nullName.lines()[0])
+
+        val accentedInitial = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "Άννα",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 1,
+                totalFeedings = 4,
+                totalSupplementMl = 0,
+                totalUrineCount = 3,
+                totalStoolCount = 1,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΑΝΝΑΣ", accentedInitial.lines()[0])
+
+        val withDialytikaAndTonos = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "Μαΐα",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 1,
+                totalFeedings = 4,
+                totalSupplementMl = 0,
+                totalUrineCount = 3,
+                totalStoolCount = 1,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΜΑΪΑΣ", withDialytikaAndTonos.lines()[0])
+
+        val foreignFallback = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "Emma",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 1,
+                totalFeedings = 4,
+                totalSupplementMl = 0,
+                totalUrineCount = 3,
+                totalStoolCount = 1,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ EMMA", foreignFallback.lines()[0])
+
+        val d10 = LocalDate.of(2026, 12, 10)
+        val calendarState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = d10,
+            records = listOf(
+                DayRecord(
+                    date = d10,
+                    hasBreastMilk = true,
+                    urineCount = 4,
+                    stoolCount = 1,
+                ),
+            ),
+            priorWeight = null,
+            babyProfile = BabyProfile(name = "Ιωάννα", gender = BabyGender.GIRL),
+            resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+        )
+        assertTrue(
+            calendarState.periodShareSummaryText.startsWith(
+                "ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ\nΜήνας: Δεκέμβριος 2026 (1 ημέρα)\n────────────────────",
+            ),
+        )
+    }
+
+    @Test
+    fun `buildStyledSummaryText bolds first two lines of monthly summary while preserving plain text`() {
+        val summaryText = SummaryShareFormatter.formatPeriodSummary(
+            PeriodShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = BabyGender.GIRL,
+                periodLabel = "Δεκέμβριος 2026",
+                loggedDaysCount = 13,
+                totalFeedings = 80,
+                totalSupplementMl = 400,
+                totalUrineCount = 60,
+                totalStoolCount = 24,
+                latestWeight = null,
+                latestWeightDelta = null,
+            ),
+        )
+
+        val styled = buildStyledSummaryText(summaryText, boldLineCount = 2)
+        assertEquals(summaryText, styled.text)
+        assertEquals(2, styled.spanStyles.size)
+
+        val boldSpans = styled.spanStyles.map {
+            it.item.fontWeight to styled.text.substring(it.start, it.end)
+        }
+        assertEquals(
+            listOf(
+                FontWeight.Bold to "ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ",
+                FontWeight.Bold to "Μήνας: Δεκέμβριος 2026 (13 ημέρες)",
+            ),
+            boldSpans,
+        )
+        assertEquals("────────────────────", styled.text.lines()[2])
     }
 }
