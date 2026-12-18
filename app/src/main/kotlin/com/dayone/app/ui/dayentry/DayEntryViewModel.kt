@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.formatter.WeightDeltaFormatter
+import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
@@ -43,6 +44,7 @@ import kotlin.math.roundToInt
 data class DayEntryUiState(
     val date: LocalDate,
     val babyName: String? = null,
+    val babyGender: BabyGender? = null,
     val feedingSlots: List<FeedingSlot> = emptyList(),
     val hasBreastMilk: Boolean = false,
     val urineCount: Int = 0,
@@ -83,6 +85,7 @@ data class DayEntryUiState(
         get() = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
                 babyName = babyName,
+                babyGender = babyGender,
                 date = date,
                 feedingCount = feedingCount,
                 hasBreastMilk = hasBreastMilk,
@@ -125,6 +128,7 @@ class DayEntryViewModel(
         val record: DayRecord?,
         val priorWeight: WeightDisplay?,
         val babyName: String?,
+        val babyGender: BabyGender?,
         val birthActualWeight: WeightDisplay?,
     )
 
@@ -145,6 +149,7 @@ class DayEntryViewModel(
                             record = record,
                             priorWeight = priorWeight,
                             babyName = babyProfile?.name,
+                            babyGender = babyProfile?.gender,
                             birthActualWeight = birthActualWeight,
                         )
                     }
@@ -172,6 +177,7 @@ class DayEntryViewModel(
                         val next = prev.copy(
                             date = date,
                             babyName = observed.babyName,
+                            babyGender = observed.babyGender,
                             feedingSlots = record?.feedingSlots ?: emptyList(),
                             hasBreastMilk = record?.hasBreastMilk ?: false,
                             urineCount = record?.urineCount ?: 0,

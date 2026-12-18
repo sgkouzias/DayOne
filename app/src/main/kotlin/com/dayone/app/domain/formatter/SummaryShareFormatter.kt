@@ -1,5 +1,6 @@
 package com.dayone.app.domain.formatter
 
+import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.SelectedDatesSummary
 import com.dayone.app.domain.model.SummaryNoteEntry
 import com.dayone.app.domain.model.WeightDeltaSummary
@@ -9,6 +10,7 @@ import java.time.LocalDate
 
 data class DayShareSummaryInput(
     val babyName: String?,
+    val babyGender: BabyGender? = null,
     val date: LocalDate,
     val feedingCount: Int,
     val hasBreastMilk: Boolean,
@@ -45,8 +47,13 @@ object SummaryShareFormatter {
 
     fun formatDaySummary(input: DayShareSummaryInput): String {
         val lines = mutableListOf<String>()
-        lines += "DayOne • Σύνοψη ημέρας"
-        normalizeWhitespace(input.babyName)?.let { lines += "Νεογνό: $it" }
+        val cleanName = normalizeWhitespace(input.babyName)
+        lines += if (cleanName != null) {
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
+            "Σύνοψη ημέρας $genitiveName"
+        } else {
+            "Σύνοψη ημέρας"
+        }
         lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(input.date)}"
         lines += ""
 

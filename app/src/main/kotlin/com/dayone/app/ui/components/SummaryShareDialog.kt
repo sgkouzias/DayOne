@@ -44,8 +44,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.ui.theme.DayOneMotion
@@ -58,11 +62,15 @@ fun SummaryShareDialog(
     title: String,
     shareSubject: String,
     summaryText: String,
+    boldLineCount: Int = 0,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var copiedFeedback by remember(summaryText) { mutableStateOf(false) }
+    val displayText = remember(summaryText, boldLineCount) {
+        buildStyledSummaryText(summaryText, boldLineCount)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -106,7 +114,7 @@ fun SummaryShareDialog(
                         .heightIn(max = 280.dp),
                 ) {
                     Text(
-                        text = summaryText,
+                        text = displayText,
                         style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
@@ -204,4 +212,27 @@ fun SummaryShareDialog(
             }
         },
     )
+}
+
+internal fun buildStyledSummaryText(
+    summaryText: String,
+    boldLineCount: Int,
+): AnnotatedString = buildAnnotatedString {
+    if (boldLineCount <= 0 || summaryText.isEmpty()) {
+        append(summaryText)
+        return@buildAnnotatedString
+    }
+    val lines = summaryText.split("\n")
+    lines.forEachIndexed { index, line ->
+        if (index < boldLineCount) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                append(line)
+            }
+        } else {
+            append(line)
+        }
+        if (index < lines.lastIndex) {
+            append("\n")
+        }
+    }
 }

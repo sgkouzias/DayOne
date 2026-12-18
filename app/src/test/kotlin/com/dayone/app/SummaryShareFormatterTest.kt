@@ -1,8 +1,10 @@
 package com.dayone.app
 
+import androidx.compose.ui.text.font.FontWeight
 import com.dayone.app.domain.formatter.DayShareSummaryInput
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
+import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.domain.model.DayRecord
 import com.dayone.app.domain.model.FeedingSlot
@@ -12,6 +14,7 @@ import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.ui.calendar.buildCalendarUiState
+import com.dayone.app.ui.components.buildStyledSummaryText
 import com.dayone.app.ui.dayentry.DayEntryUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,9 +54,12 @@ class SummaryShareFormatterTest {
             ),
         )
 
-        assertTrue(text.contains("DayOne • Σύνοψη ημέρας"))
-        assertTrue(text.contains("Νεογνό: Μαρία"))
-        assertTrue(text.contains("Ημερομηνία: 16/12/2026"))
+        val lines = text.lines()
+        assertEquals("Σύνοψη ημέρας Μαρίας", lines[0])
+        assertEquals("Ημερομηνία: 16/12/2026", lines[1])
+        assertFalse(text.contains("DayOne • Σύνοψη ημέρας"))
+        assertFalse(text.contains("Νεογνό:"))
+        assertFalse(text.contains("*"))
         assertTrue(text.contains("Θηλασμοί: 8 (με μητρικό γάλα)"))
         assertTrue(text.contains("Συμπλήρωμα: 310 ml (38,8 ml/θηλ.)"))
         assertTrue(text.contains("Πάνες: Ούρηση 6 • Κένωση 3"))
@@ -83,6 +89,9 @@ class SummaryShareFormatterTest {
             ),
         )
 
+        val lines = text.lines()
+        assertEquals("Σύνοψη ημέρας", lines[0])
+        assertEquals("Ημερομηνία: 16/12/2026", lines[1])
         assertFalse(text.contains("Νεογνό:"))
         assertTrue(text.contains("Συμπλήρωμα: 0 ml"))
         assertFalse(text.contains("ml/θηλ."))
@@ -106,7 +115,9 @@ class SummaryShareFormatterTest {
             ),
         )
 
-        assertTrue(text.contains("Νεογνό: Νίκος"))
+        val lines = text.lines()
+        assertEquals("Σύνοψη ημέρας Νίκου", lines[0])
+        assertEquals("Ημερομηνία: 16/12/2026", lines[1])
         assertTrue(text.contains("Συμπλήρωμα: 40 ml"))
         assertFalse(text.contains("ml/θηλ."))
         assertTrue(text.contains("Βάρος: Δεν έχει καταχωρηθεί"))
@@ -416,5 +427,150 @@ class SummaryShareFormatterTest {
             resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
         )
         assertFalse(emptyNotesCalendarState.periodShareSummaryText.contains("Σημειώσεις:"))
+    }
+
+    @Test
+    fun `formatDaySummary formats personal genitive header with and without gender and handles fallbacks`() {
+        val date = LocalDate.of(2026, 12, 18)
+
+        val girlWithGender = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = BabyGender.GIRL,
+                date = date,
+                feedingCount = 7,
+                hasBreastMilk = true,
+                totalSupplementMl = 0,
+                urineCount = 6,
+                stoolCount = 2,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("Σύνοψη ημέρας Ιωάννας", girlWithGender.lines()[0])
+        assertEquals("Ημερομηνία: 18/12/2026", girlWithGender.lines()[1])
+
+        val girlWithoutGender = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = null,
+                date = date,
+                feedingCount = 7,
+                hasBreastMilk = true,
+                totalSupplementMl = 0,
+                urineCount = 6,
+                stoolCount = 2,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("Σύνοψη ημέρας Ιωάννας", girlWithoutGender.lines()[0])
+        assertEquals("Ημερομηνία: 18/12/2026", girlWithoutGender.lines()[1])
+
+        val blankName = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "   ",
+                date = date,
+                feedingCount = 1,
+                hasBreastMilk = false,
+                totalSupplementMl = 0,
+                urineCount = 1,
+                stoolCount = 0,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("Σύνοψη ημέρας", blankName.lines()[0])
+        assertEquals("Ημερομηνία: 18/12/2026", blankName.lines()[1])
+
+        val foreignFallback = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Emma",
+                date = date,
+                feedingCount = 1,
+                hasBreastMilk = false,
+                totalSupplementMl = 0,
+                urineCount = 1,
+                stoolCount = 0,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("Σύνοψη ημέρας Emma", foreignFallback.lines()[0])
+
+        val invariableGreekFallback = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Ελισάβετ",
+                date = date,
+                feedingCount = 1,
+                hasBreastMilk = false,
+                totalSupplementMl = 0,
+                urineCount = 1,
+                stoolCount = 0,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("Σύνοψη ημέρας Ελισάβετ", invariableGreekFallback.lines()[0])
+
+        val boyWithGender = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Γιάννης",
+                babyGender = BabyGender.BOY,
+                date = date,
+                feedingCount = 1,
+                hasBreastMilk = false,
+                totalSupplementMl = 0,
+                urineCount = 1,
+                stoolCount = 0,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("Σύνοψη ημέρας Γιάννη", boyWithGender.lines()[0])
+
+        val uiState = DayEntryUiState(
+            date = date,
+            babyName = "Ιωάννα",
+            babyGender = BabyGender.GIRL,
+        )
+        assertTrue(uiState.shareSummaryText.startsWith("Σύνοψη ημέρας Ιωάννας\nΗμερομηνία: 18/12/2026"))
+    }
+
+    @Test
+    fun `buildStyledSummaryText bolds only the first two lines while preserving plain text`() {
+        val summaryText = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = BabyGender.GIRL,
+                date = LocalDate.of(2026, 12, 18),
+                feedingCount = 4,
+                hasBreastMilk = true,
+                totalSupplementMl = 0,
+                urineCount = 3,
+                stoolCount = 1,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+
+        val styled = buildStyledSummaryText(summaryText, boldLineCount = 2)
+        assertEquals(summaryText, styled.text)
+        assertEquals(2, styled.spanStyles.size)
+
+        val boldSpans = styled.spanStyles.map {
+            it.item.fontWeight to styled.text.substring(it.start, it.end)
+        }
+        assertEquals(
+            listOf(
+                FontWeight.Bold to "Σύνοψη ημέρας Ιωάννας",
+                FontWeight.Bold to "Ημερομηνία: 18/12/2026",
+            ),
+            boldSpans,
+        )
+
+        val unstyled = buildStyledSummaryText(summaryText, boldLineCount = 0)
+        assertEquals(summaryText, unstyled.text)
+        assertTrue(unstyled.spanStyles.isEmpty())
     }
 }

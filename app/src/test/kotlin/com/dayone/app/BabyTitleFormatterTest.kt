@@ -82,4 +82,14 @@ class BabyTitleFormatterTest {
         assertEquals("Ημερολόγιο του Α", BabyTitleFormatter.formatCalendarTitle("Α", BabyGender.BOY))
         assertEquals("Ημερολόγιο της Α", BabyTitleFormatter.formatCalendarTitle("Α", BabyGender.GIRL))
     }
+
+    @Test
+    fun `inflects Greek names to genitive when gender is omitted with safe fallback`() {
+        assertEquals("Ιωάννας", BabyTitleFormatter.inflectGreekNameToGenitive("Ιωάννα", null))
+        assertEquals("Ελένης", BabyTitleFormatter.inflectGreekNameToGenitive("Ελένη", null))
+        assertEquals("Νίκου", BabyTitleFormatter.inflectGreekNameToGenitive("Νίκος", null))
+        assertEquals("Γιάννη", BabyTitleFormatter.inflectGreekNameToGenitive("Γιάννης", null))
+        assertEquals("Emma", BabyTitleFormatter.inflectGreekNameToGenitive("Emma", null))
+        assertEquals("Ελισάβετ", BabyTitleFormatter.inflectGreekNameToGenitive("Ελισάβετ", null))
+    }
 }
