@@ -80,7 +80,13 @@ interface DayOneDao {
     @Query(
         """
         UPDATE day_records
-        SET supplementMl = COALESCE(
+        SET hasBreastMilk = EXISTS(
+                SELECT 1
+                FROM feeding_slots
+                WHERE dayDate = :date
+                  AND feedingType IN ('BREAST', 'MIXED')
+            ),
+            supplementMl = COALESCE(
                 (SELECT SUM(CASE WHEN amountMl > 0 THEN amountMl ELSE 0 END) FROM feeding_slots WHERE dayDate = :date),
                 0
             ),

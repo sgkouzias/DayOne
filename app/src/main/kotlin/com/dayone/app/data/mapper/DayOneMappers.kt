@@ -19,7 +19,6 @@ fun DayRecordWithSlots.toDomain(): DayRecord {
 
     return DayRecord(
         date = LocalDate.parse(dayRecord.date),
-        hasBreastMilk = dayRecord.hasBreastMilk,
         urineCount = dayRecord.urineCount,
         stoolCount = dayRecord.stoolCount,
         weightGrams = dayRecord.weightGrams,

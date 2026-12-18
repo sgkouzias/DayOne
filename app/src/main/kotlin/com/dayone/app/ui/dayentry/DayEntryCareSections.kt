@@ -19,13 +19,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,7 +58,6 @@ internal fun MilkAndSupplementSection(
     hasBreastMilk: Boolean,
     dailySupplementTotalMl: Int,
     supplementPerFeedingSummary: String?,
-    onToggleBreastMilk: (Boolean) -> Unit,
 ) {
     DayOneSectionCard {
         Column(
@@ -77,31 +77,69 @@ internal fun MilkAndSupplementSection(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
-                            text = "Θηλασμός με μητρικό γάλα",
+                            text = "Μητρικός θηλασμός",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (hasBreastMilk) "Ναι, καταγράφηκε μητρικός θηλασμός" else "Δεν έχει επιλεγεί",
+                            text = "Αυτόματα από τα γεύματα ημέρας",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Normal,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    val haptic = LocalHapticFeedback.current
-                    Switch(
-                        checked = hasBreastMilk,
-                        onCheckedChange = { checked ->
-                            haptic.performToggle(checked)
-                            onToggleBreastMilk(checked)
+                    AnimatedContent(
+                        targetState = hasBreastMilk,
+                        transitionSpec = {
+                            fadeIn(DayOneMotion.fastTween()) togetherWith fadeOut(DayOneMotion.exitTween())
                         },
-                    )
+                        label = "breast_milk_status",
+                    ) { recorded ->
+                        val containerColor = if (recorded) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                        val contentColor = if (recorded) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = containerColor,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = if (recorded) Icons.Rounded.Check else Icons.Rounded.Close,
+                                    contentDescription = null,
+                                    tint = contentColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = if (recorded) "Καταγράφηκε" else "Όχι",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (recorded) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = contentColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

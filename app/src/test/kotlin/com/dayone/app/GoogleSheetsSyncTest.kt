@@ -37,7 +37,6 @@ class GoogleSheetsSyncTest {
         val original = listOf(
             DayRecord(
                 date = d1,
-                hasBreastMilk = true,
                 urineCount = 5,
                 stoolCount = 2,
                 weightGrams = 3250f,
@@ -51,7 +50,6 @@ class GoogleSheetsSyncTest {
             // d2 has no actual weighing -> exported with carried-forward 3250 and Πραγματική_Ζύγιση = Όχι
             DayRecord(
                 date = d2,
-                hasBreastMilk = false,
                 urineCount = 6,
                 stoolCount = 1,
                 weightGrams = null,
@@ -62,7 +60,6 @@ class GoogleSheetsSyncTest {
             ),
             DayRecord(
                 date = d3,
-                hasBreastMilk = true,
                 urineCount = 7,
                 stoolCount = 3,
                 weightGrams = 3340f,
@@ -137,7 +134,6 @@ class GoogleSheetsSyncTest {
         val records = listOf(
             DayRecord(
                 date = d1,
-                hasBreastMilk = true,
                 urineCount = 4,
                 stoolCount = 2,
                 weightGrams = 3410f,
@@ -307,7 +303,6 @@ class GoogleSheetsSyncTest {
         val records = listOf(
             DayRecord(
                 date = day,
-                hasBreastMilk = true,
                 urineCount = 6,
                 stoolCount = 3,
                 weightGrams = 3420f,

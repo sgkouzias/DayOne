@@ -40,18 +40,20 @@ data class FeedingSlot(
 /**
  * Daily care record aggregating feeding slots, diaper counts, and optional actual weight.
  *
- * [supplementMl] and [supplementPerFeedingMl] are always derived from [feedingSlots] so daily
- * totals stay consistent with individual feeding entries.
+ * [hasBreastMilk], [supplementMl], and [supplementPerFeedingMl] are always derived from
+ * [feedingSlots] so daily totals and status indicators stay consistent with individual entries.
  */
 data class DayRecord(
     val date: LocalDate,
-    val hasBreastMilk: Boolean = false,
     val urineCount: Int = 0,
     val stoolCount: Int = 0,
     val weightGrams: Float? = null,
     val isActualWeightMeasurement: Boolean = false,
     val feedingSlots: List<FeedingSlot> = emptyList(),
 ) {
+    val hasBreastMilk: Boolean
+        get() = hasBreastMilkInSlots(feedingSlots)
+
     val supplementMl: Int
         get() = feedingSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
 
@@ -88,6 +90,13 @@ fun computeSupplementPerFeedingMl(totalSupplementMl: Int, feedingCount: Int): Fl
     val ratio = totalSupplementMl.toFloat() / feedingCount.toFloat()
     return ratio.takeIf { it.isFinite() && it > 0f }
 }
+
+/**
+ * Returns `true` when at least one feeding slot in [feedingSlots] includes breast milk
+ * ([FeedingType.BREAST] or [FeedingType.MIXED]).
+ */
+fun hasBreastMilkInSlots(feedingSlots: Iterable<FeedingSlot>): Boolean =
+    feedingSlots.any { it.feedingType == FeedingType.BREAST || it.feedingType == FeedingType.MIXED }
 
 /** Chronological feeding note prepared for summary sharing. */
 data class SummaryNoteEntry(

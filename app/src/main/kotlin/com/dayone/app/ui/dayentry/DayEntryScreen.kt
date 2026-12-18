@@ -82,7 +82,6 @@ fun DayEntryScreen(
     onDismissSlotDialog: () -> Unit,
     onSaveSlot: (timeMinutes: Int, type: FeedingType, amountMlRaw: String, note: String) -> Unit,
     onDeleteSlot: (Long) -> Unit,
-    onToggleBreastMilk: (Boolean) -> Unit,
     onToggleUrineChecked: (Boolean) -> Unit,
     onUrineCountChange: (Int) -> Unit,
     onToggleStoolChecked: (Boolean) -> Unit,
@@ -174,7 +173,6 @@ fun DayEntryScreen(
                 hasBreastMilk = uiState.hasBreastMilk,
                 dailySupplementTotalMl = uiState.totalSupplementMl,
                 supplementPerFeedingSummary = uiState.supplementPerFeedingInlineSummary,
-                onToggleBreastMilk = onToggleBreastMilk,
             )
 
             DiapersSection(

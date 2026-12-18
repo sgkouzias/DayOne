@@ -15,6 +15,7 @@ import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromSlots
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
+import com.dayone.app.domain.model.hasBreastMilkInSlots
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.repository.observeBabyProfileWithBirthWeight
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
@@ -48,14 +49,13 @@ import kotlin.math.roundToInt
  * Immutable UI state for [DayEntryScreen].
  *
  * [hasUnsavedChanges] reflects pending weight draft edits (and validation states); feeding-slot
- * mutations, breast-milk toggles, and diaper counters persist immediately on interaction.
+ * mutations and diaper counters persist immediately on interaction.
  */
 data class DayEntryUiState(
     val date: LocalDate,
     val babyName: String? = null,
     val babyGender: BabyGender? = null,
     val feedingSlots: List<FeedingSlot> = emptyList(),
-    val hasBreastMilk: Boolean = false,
     val urineCount: Int = 0,
     val stoolCount: Int = 0,
     val weightGramsText: String = "",
@@ -69,6 +69,9 @@ data class DayEntryUiState(
     val isSlotDialogOpen: Boolean = false,
     val editingSlot: FeedingSlot? = null,
 ) {
+    val hasBreastMilk: Boolean
+        get() = hasBreastMilkInSlots(feedingSlots)
+
     val totalSupplementMl: Int
         get() = feedingSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
 
@@ -211,7 +214,6 @@ class DayEntryViewModel(
                             babyName = resolved.babyName,
                             babyGender = resolved.babyGender,
                             feedingSlots = record?.feedingSlots ?: emptyList(),
-                            hasBreastMilk = record?.hasBreastMilk ?: false,
                             urineCount = record?.urineCount ?: 0,
                             stoolCount = record?.stoolCount ?: 0,
                             weightGramsText = nextWeightText,
@@ -249,7 +251,6 @@ class DayEntryViewModel(
                 prev.copy(
                     date = newDate,
                     feedingSlots = emptyList(),
-                    hasBreastMilk = false,
                     urineCount = 0,
                     stoolCount = 0,
                     weightGramsText = "",
@@ -284,31 +285,6 @@ class DayEntryViewModel(
             }
         }
         selectedDayRequest.update { SelectedDayRequest(newDate, it.requestId + 1L) }
-    }
-
-    fun onToggleBreastMilk(enabled: Boolean) {
-        viewModelScope.launch {
-            val state = _uiState.value
-            val record = buildRecordFromState(state.copy(hasBreastMilk = enabled))
-            if (record != null && saveDayRecord(record) is SaveRecordResult.Success) {
-                hasUnsavedWeightEdit = false
-                val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
-                latestPersistedRecord = saved
-                _uiState.update { current ->
-                    val updated = current.copy(hasBreastMilk = enabled, validationMessage = null)
-                    updated.copy(
-                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
-                    )
-                }
-            } else {
-                _uiState.update { current ->
-                    val updated = current.copy(hasBreastMilk = enabled)
-                    updated.copy(
-                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
-                    )
-                }
-            }
-        }
     }
 
     fun onToggleUrineChecked(checked: Boolean) {
@@ -400,7 +376,6 @@ class DayEntryViewModel(
             val state = _uiState.value
             val record = DayRecord(
                 date = state.date,
-                hasBreastMilk = state.hasBreastMilk,
                 urineCount = state.urineCount,
                 stoolCount = state.stoolCount,
                 weightGrams = null,
@@ -653,7 +628,6 @@ class DayEntryViewModel(
 
         return DayRecord(
             date = state.date,
-            hasBreastMilk = state.hasBreastMilk,
             urineCount = state.urineCount,
             stoolCount = state.stoolCount,
             weightGrams = weightGrams,
@@ -694,7 +668,6 @@ internal fun computeDayEntryHasUnsavedChanges(
     state: DayEntryUiState,
     persistedRecord: DayRecord?,
 ): Boolean {
-    if (state.hasBreastMilk != (persistedRecord?.hasBreastMilk ?: false)) return true
     if (state.urineCount != (persistedRecord?.urineCount ?: 0)) return true
     if (state.stoolCount != (persistedRecord?.stoolCount ?: 0)) return true
 

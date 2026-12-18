@@ -28,7 +28,6 @@ class BuildTimeSeriesUseCaseTest {
         val records = listOf(
             DayRecord(
                 date = d1,
-                hasBreastMilk = true,
                 urineCount = 5,
                 stoolCount = 2,
                 weightGrams = 3300f,
@@ -42,7 +41,6 @@ class BuildTimeSeriesUseCaseTest {
             // d2 intentionally empty
             DayRecord(
                 date = d3,
-                hasBreastMilk = true,
                 urineCount = 7,
                 stoolCount = 3,
                 weightGrams = 3380f,
@@ -140,7 +138,6 @@ class BuildTimeSeriesUseCaseTest {
             // >0 feedings, 0 ml supplement
             DayRecord(
                 date = d1,
-                hasBreastMilk = true,
                 feedingSlots = listOf(
                     FeedingSlot(1L, d1, 120, FeedingType.BREAST),
                     FeedingSlot(2L, d1, 300, FeedingType.BREAST),
@@ -150,7 +147,6 @@ class BuildTimeSeriesUseCaseTest {
             // d3 -> 4 feedings, 90 ml -> 22.5f
             DayRecord(
                 date = d3,
-                hasBreastMilk = true,
                 feedingSlots = listOf(
                     FeedingSlot(3L, d3, 60, FeedingType.MIXED, amountMl = 30),
                     FeedingSlot(4L, d3, 240, FeedingType.BREAST),

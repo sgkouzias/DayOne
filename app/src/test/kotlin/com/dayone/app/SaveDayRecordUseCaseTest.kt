@@ -50,7 +50,6 @@ class SaveDayRecordUseCaseTest {
         val resWithWeight = useCase(
             DayRecord(
                 date = day,
-                hasBreastMilk = true,
                 urineCount = 6,
                 stoolCount = 2,
                 weightGrams = 3420f,
@@ -102,7 +101,6 @@ class SaveDayRecordUseCaseTest {
         val res = saveRecord(
             DayRecord(
                 date = day,
-                hasBreastMilk = true,
                 urineCount = 4,
             ),
         )

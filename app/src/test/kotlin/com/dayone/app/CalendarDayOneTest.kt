@@ -46,7 +46,6 @@ class CalendarDayOneTest {
         )
         val birthDayRecord = DayRecord(
             date = birthDate,
-            hasBreastMilk = true,
             urineCount = 3,
             stoolCount = 1,
             weightGrams = 3250f,
@@ -194,7 +193,6 @@ class CalendarDayOneTest {
         val dec14 = LocalDate.of(2026, 12, 14)
         val record = DayRecord(
             date = dec14,
-            hasBreastMilk = true,
             urineCount = 5,
             stoolCount = 2,
             weightGrams = 3450f,
@@ -336,7 +334,6 @@ class CalendarDayOneTest {
         )
         val breastOnlyRecord = DayRecord(
             date = dec12,
-            hasBreastMilk = true,
             feedingSlots = listOf(
                 FeedingSlot(20L, dec12, 120, FeedingType.BREAST),
                 FeedingSlot(21L, dec12, 360, FeedingType.BREAST, amountMl = 0),

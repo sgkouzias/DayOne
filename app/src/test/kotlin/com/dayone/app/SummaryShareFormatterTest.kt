@@ -368,7 +368,6 @@ class SummaryShareFormatterTest {
                     note = "Πρωινό ξύπνημα",
                 ),
             ),
-            hasBreastMilk = true,
             urineCount = 5,
             stoolCount = 2,
         )
@@ -387,14 +386,12 @@ class SummaryShareFormatterTest {
             records = listOf(
                 DayRecord(
                     date = d2,
-                    hasBreastMilk = true,
                     urineCount = 5,
                     stoolCount = 2,
                     feedingSlots = dayState.feedingSlots,
                 ),
                 DayRecord(
                     date = d1,
-                    hasBreastMilk = true,
                     urineCount = 4,
                     stoolCount = 1,
                     feedingSlots = listOf(
@@ -769,7 +766,6 @@ class SummaryShareFormatterTest {
             records = listOf(
                 DayRecord(
                     date = d10,
-                    hasBreastMilk = true,
                     urineCount = 4,
                     stoolCount = 1,
                 ),

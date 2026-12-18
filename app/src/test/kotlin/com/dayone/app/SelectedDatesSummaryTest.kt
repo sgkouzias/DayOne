@@ -58,7 +58,6 @@ class SelectedDatesSummaryTest {
         stoolCount: Int,
         weightGrams: Float? = null,
         isActualWeight: Boolean = false,
-        hasBreastMilk: Boolean = true,
     ): DayRecord {
         val slots = List(feedingCount) { index ->
             FeedingSlot(
@@ -71,7 +70,6 @@ class SelectedDatesSummaryTest {
         }
         return DayRecord(
             date = date,
-            hasBreastMilk = hasBreastMilk,
             urineCount = urineCount,
             stoolCount = stoolCount,
             weightGrams = weightGrams,
@@ -209,7 +207,7 @@ class SelectedDatesSummaryTest {
         val zeroFeedingsSummary = buildSummary(
             selectedDates = setOf(d1),
             records = listOf(
-                sampleDayRecord(d1, feedingCount = 0, supplementMl = 0, urineCount = 3, stoolCount = 1, hasBreastMilk = false),
+                sampleDayRecord(d1, feedingCount = 0, supplementMl = 0, urineCount = 3, stoolCount = 1),
             ),
             priorActualWeightBeforeRange = null,
         )!!
@@ -342,7 +340,6 @@ class SelectedDatesSummaryTest {
                 records = listOf(
                     DayRecord(
                         date = prevMonthDate,
-                        hasBreastMilk = true,
                         urineCount = 4,
                         stoolCount = 1,
                         weightGrams = 3200f,
@@ -360,7 +357,6 @@ class SelectedDatesSummaryTest {
                     ),
                     DayRecord(
                         date = prevMonthUnselectedDate,
-                        hasBreastMilk = true,
                         urineCount = 3,
                         stoolCount = 1,
                         feedingSlots = listOf(
@@ -376,7 +372,6 @@ class SelectedDatesSummaryTest {
                     sampleDayRecord(currentMonthDate1, feedingCount = 6, supplementMl = 120, urineCount = 5, stoolCount = 2),
                     DayRecord(
                         date = currentMonthDate2,
-                        hasBreastMilk = true,
                         urineCount = 6,
                         stoolCount = 2,
                         weightGrams = 3350f,
@@ -466,7 +461,6 @@ class SelectedDatesSummaryTest {
         val records = listOf(
             DayRecord(
                 date = d12,
-                hasBreastMilk = true,
                 urineCount = 5,
                 stoolCount = 2,
                 feedingSlots = listOf(
@@ -489,7 +483,6 @@ class SelectedDatesSummaryTest {
             ),
             DayRecord(
                 date = d11,
-                hasBreastMilk = true,
                 urineCount = 4,
                 stoolCount = 1,
                 feedingSlots = listOf(
@@ -504,7 +497,6 @@ class SelectedDatesSummaryTest {
             ),
             DayRecord(
                 date = d10,
-                hasBreastMilk = true,
                 urineCount = 6,
                 stoolCount = 2,
                 feedingSlots = listOf(

@@ -351,7 +351,8 @@ class GoogleSheetsCodec(
                 return SheetsParseResult.Error("Διπλότυπη ημερομηνία «$date» στον πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}».")
             }
 
-            val hasBreastMilk = parseGreekBoolean(breastMilkStr)
+            // Validated for schema compliance; hasBreastMilk is derived automatically from imported slots.
+            parseGreekBoolean(breastMilkStr)
                 ?: return SheetsParseResult.Error("Μη έγκυρη τιμή «$breastMilkStr» στη στήλη Μητρικός_Θηλασμός (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
 
             if (feedCountStr.isNotBlank()) {
@@ -402,7 +403,6 @@ class GoogleSheetsCodec(
 
             dailyByDate[date] = DayRecord(
                 date = date,
-                hasBreastMilk = hasBreastMilk,
                 urineCount = urineCount,
                 stoolCount = stoolCount,
                 weightGrams = if (isActualWeight) parsedWeight else null,
@@ -419,7 +419,6 @@ class GoogleSheetsCodec(
                     .mapIndexed { slotIdx, item -> item.slot.copy(orderIndex = slotIdx) }
                 dailyByDate[date] = DayRecord(
                     date = date,
-                    hasBreastMilk = sortedSlots.any { it.feedingType != FeedingType.SUPPLEMENT },
                     feedingSlots = sortedSlots,
                 )
             }

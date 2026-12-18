@@ -255,7 +255,6 @@ class SupplementPerFeedingKpiTest {
                     // d2: 3 feedings, 0 ml -> null
                     DayRecord(
                         date = d2,
-                        hasBreastMilk = true,
                         feedingSlots = listOf(
                             FeedingSlot(3L, d2, 100, FeedingType.BREAST),
                             FeedingSlot(4L, d2, 260, FeedingType.BREAST),
@@ -472,7 +471,6 @@ class SupplementPerFeedingKpiTest {
         val records = listOf(
             DayRecord(
                 date = d1,
-                hasBreastMilk = true,
                 feedingSlots = listOf(
                     FeedingSlot(1L, d1, 120, FeedingType.BREAST),
                     FeedingSlot(2L, d1, 360, FeedingType.MIXED, amountMl = 45),
@@ -480,7 +478,6 @@ class SupplementPerFeedingKpiTest {
             ),
             DayRecord(
                 date = d2,
-                hasBreastMilk = true,
                 feedingSlots = listOf(FeedingSlot(3L, d2, 180, FeedingType.BREAST)),
             ),
         )

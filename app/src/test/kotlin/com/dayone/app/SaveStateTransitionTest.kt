@@ -54,7 +54,6 @@ class SaveStateTransitionTest {
             repo.saveDayRecord(
                 DayRecord(
                     date = d1,
-                    hasBreastMilk = false,
                     urineCount = 3,
                     stoolCount = 1,
                     weightGrams = 3400f,
@@ -73,8 +72,15 @@ class SaveStateTransitionTest {
             // Starts clean against persisted record
             assertFalse(vm.uiState.value.hasUnsavedChanges)
 
-            // Auto-saved toggles without pending weight edits stay saved
-            vm.onToggleBreastMilk(true)
+            // Auto-saved feeding slots and diaper counts without pending weight edits stay saved
+            vm.onOpenAddSlotDialog()
+            vm.onSaveSlot(
+                timeMinutesOfDay = 8 * 60,
+                feedingType = FeedingType.BREAST,
+                amountMlRaw = "",
+                note = "",
+            )
+            assertTrue(vm.uiState.value.hasBreastMilk)
             assertFalse(vm.uiState.value.hasUnsavedChanges)
 
             vm.onUrineCountChange(4)
@@ -129,7 +135,6 @@ class SaveStateTransitionTest {
             repo.saveDayRecord(
                 DayRecord(
                     date = d1,
-                    hasBreastMilk = true,
                     urineCount = 3,
                     stoolCount = 1,
                     weightGrams = 3400f,
@@ -139,7 +144,6 @@ class SaveStateTransitionTest {
             repo.saveDayRecord(
                 DayRecord(
                     date = d2,
-                    hasBreastMilk = false,
                     urineCount = 2,
                     stoolCount = 0,
                     weightGrams = 3450f,
@@ -344,7 +348,6 @@ class SaveStateTransitionTest {
             repo.saveDayRecord(
                 DayRecord(
                     date = d1,
-                    hasBreastMilk = true,
                     urineCount = 3,
                     stoolCount = 1,
                     weightGrams = 3400f,

@@ -288,7 +288,6 @@ private fun DayOneNavHost(
                     onDismissSlotDialog = vm::onDismissSlotDialog,
                     onSaveSlot = vm::onSaveSlot,
                     onDeleteSlot = vm::onDeleteSlot,
-                    onToggleBreastMilk = vm::onToggleBreastMilk,
                     onToggleUrineChecked = vm::onToggleUrineChecked,
                     onUrineCountChange = vm::onUrineCountChange,
                     onToggleStoolChecked = vm::onToggleStoolChecked,
