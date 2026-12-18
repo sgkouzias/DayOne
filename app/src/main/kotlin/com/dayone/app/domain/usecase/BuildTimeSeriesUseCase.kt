@@ -6,10 +6,19 @@ import com.dayone.app.domain.model.TimeSeriesPoint
 import com.dayone.app.domain.model.WeightDisplay
 import java.time.LocalDate
 
+/**
+ * Builds a contiguous daily [TimeSeriesPoint] series for [TimeSeriesMetric] over a date window,
+ * carrying forward prior weight measurements when charting weight.
+ */
 class BuildTimeSeriesUseCase(
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
 ) {
 
+    /**
+     * Generates one [TimeSeriesPoint] per calendar day in `[startDate, endDate]`.
+     *
+     * Returns an empty list if [endDate] precedes [startDate].
+     */
     operator fun invoke(
         metric: TimeSeriesMetric,
         startDate: LocalDate,

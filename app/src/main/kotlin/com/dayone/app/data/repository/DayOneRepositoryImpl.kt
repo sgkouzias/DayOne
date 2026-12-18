@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
+/**
+ * Room-backed implementation of [DayOneRepository] mapping database entities to domain models.
+ */
 class DayOneRepositoryImpl(
     private val dao: DayOneDao,
 ) : DayOneRepository {

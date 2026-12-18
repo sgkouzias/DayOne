@@ -69,6 +69,7 @@ import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.tabularNumbers
 
+/** Rounded bordered card container used across DayOne dashboard and entry sections. */
 @Composable
 fun DayOneSectionCard(
     modifier: Modifier = Modifier,
@@ -331,6 +332,10 @@ fun DayOneCancelIconButton(
     }
 }
 
+/**
+ * Single-line text that steps down font size between [minFontSize] and [maxFontSize] before
+ * ellipsizing, preventing awkward wrapping on narrow top bars and summary cards.
+ */
 @Composable
 fun AutoSizeSingleLineText(
     text: String,
@@ -362,6 +367,10 @@ fun AutoSizeSingleLineText(
     )
 }
 
+/**
+ * Single-line text that steps down font size between [minFontSize] and [maxFontSize] before
+ * ellipsizing, preventing awkward wrapping on narrow top bars and summary cards.
+ */
 @Composable
 fun AutoSizeSingleLineText(
     text: AnnotatedString,
@@ -393,6 +402,10 @@ fun AutoSizeSingleLineText(
     )
 }
 
+/**
+ * Animates visibility of nullable [value] while retaining the last non-null value during the exit
+ * animation so banners/bars do not flash empty content while collapsing.
+ */
 @Composable
 fun <T : Any> RetainedAnimatedVisibility(
     value: T?,

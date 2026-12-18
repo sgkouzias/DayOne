@@ -14,6 +14,10 @@ import com.dayone.app.domain.validation.ValidationError
 import java.time.LocalDate
 import java.time.YearMonth
 
+/**
+ * UI-layer Greek formatting helpers for dates, weights, supplement KPIs, chart labels, and
+ * validation messages.
+ */
 object GreekFormatters {
 
     private val nominativeMonths = listOf(
@@ -48,14 +52,18 @@ object GreekFormatters {
 
     val weekdayShortHeaders: List<String> = listOf("Δευ", "Τρι", "Τετ", "Πεμ", "Παρ", "Σαβ", "Κυρ")
 
+    /** Formats [yearMonth] in Greek nominative case (e.g. `Δεκέμβριος 2026`). */
     fun formatMonthYear(yearMonth: YearMonth): String =
         "${nominativeMonths[yearMonth.monthValue - 1]} ${yearMonth.year}"
 
+    /** Formats [date] with Greek genitive month name (e.g. `18 Δεκεμβρίου 2026`). */
     fun formatFullDate(date: LocalDate): String =
         "${date.dayOfMonth} ${genitiveMonths[date.monthValue - 1]} ${date.year}"
 
+    /** Formats [date] as `dd/MM/yyyy` using the shared immutable [DATE_NUMERIC_FORMATTER]. */
     fun formatShortDate(date: LocalDate): String = date.format(DATE_NUMERIC_FORMATTER)
 
+    /** Formats [date] as `dd/MM` using the shared immutable [DAY_MONTH_SHORT_FORMATTER]. */
     fun formatDayMonth(date: LocalDate): String = date.format(DAY_MONTH_SHORT_FORMATTER)
 
     fun formatTimeMinutes(minutesOfDay: Int): String = formatDomainTimeMinutes(minutesOfDay)

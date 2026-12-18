@@ -9,13 +9,10 @@ val SunAmber = Color(0xFF9C5E06)
 val SunContainer = Color(0xFFFBE9BE)
 val SunOnContainer = Color(0xFF3E2600)
 
-val SkyTop = Color(0xFFD2E6F0)
-val SkySoft = Color(0xFFE0EFF7)
 val SkyTeal = Color(0xFF28647E)
 val SkyContainer = Color(0xFFDCEEF5)
 val SkyOnContainer = Color(0xFF103546)
 
-val NavyDay = Color(0xFF213D5A)
 val NavyDeep = Color(0xFF182633)
 
 // Light warm linen/paper surface ladder

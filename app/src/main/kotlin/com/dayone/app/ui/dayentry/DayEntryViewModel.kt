@@ -16,6 +16,7 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromSlots
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import com.dayone.app.domain.repository.DayOneRepository
+import com.dayone.app.domain.repository.observeBabyProfileWithBirthWeight
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.HistoricalRecordAlert
@@ -33,12 +34,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -46,6 +44,12 @@ import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * Immutable UI state for [DayEntryScreen].
+ *
+ * [hasUnsavedChanges] reflects pending weight draft edits (and validation states); feeding-slot
+ * mutations, breast-milk toggles, and diaper counters persist immediately on interaction.
+ */
 data class DayEntryUiState(
     val date: LocalDate,
     val babyName: String? = null,
@@ -109,6 +113,12 @@ data class DayEntryUiState(
             ?.let { it / 1000f }
 }
 
+/**
+ * Manages daily feeding slots, care toggles, weight entry, and record alerts for a single day.
+ *
+ * Reused across visits via [openSession] so Room observers stay active without leaking per-date
+ * ViewModels, while offloading weight carry-forward and delta calculations to [computationDispatcher].
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DayEntryViewModel(
     initialDate: LocalDate,
@@ -141,18 +151,7 @@ class DayEntryViewModel(
     )
 
     init {
-        val babyProfileFlow = repository.observeBabyProfile().distinctUntilChanged()
-        val birthActualWeightFlow = babyProfileFlow
-            .map { it?.birthDate }
-            .distinctUntilChanged()
-            .flatMapLatest { birthDate ->
-                if (birthDate == null) {
-                    flowOf(null)
-                } else {
-                    repository.observeDayRecord(birthDate).map { it?.actualWeightDisplay }
-                }
-            }
-            .distinctUntilChanged()
+        val profileWithBirthWeightFlow = repository.observeBabyProfileWithBirthWeight()
 
         val dayDataFlow = selectedDate.flatMapLatest { date ->
             combine(
@@ -166,9 +165,8 @@ class DayEntryViewModel(
         viewModelScope.launch {
             combine(
                 dayDataFlow,
-                babyProfileFlow,
-                birthActualWeightFlow,
-            ) { (date, record, priorWeight), babyProfile, birthActualWeight ->
+                profileWithBirthWeightFlow,
+            ) { (date, record, priorWeight), (babyProfile, birthActualWeight) ->
                 val resolvedWeight = resolveWeightCarryForward.resolveForDay(record, priorWeight)
                 val isActual = record?.isActualWeightMeasurement == true && record.weightGrams != null
                 val weightDelta = computeWeightDelta.computeForActualDay(
@@ -222,6 +220,10 @@ class DayEntryViewModel(
         }
     }
 
+    /**
+     * Activates a navigation session for [date], resetting draft state only when [sessionId]
+     * differs from the currently active session.
+     */
     fun openSession(sessionId: Long, date: LocalDate) {
         if (activeSessionId == sessionId) return
         activeSessionId = sessionId
@@ -655,6 +657,9 @@ class DayEntryViewModel(
     }
 }
 
+/**
+ * Computes whether [state] differs from [persistedRecord] for Check-button unsaved-state feedback.
+ */
 internal fun computeDayEntryHasUnsavedChanges(
     state: DayEntryUiState,
     persistedRecord: DayRecord?,

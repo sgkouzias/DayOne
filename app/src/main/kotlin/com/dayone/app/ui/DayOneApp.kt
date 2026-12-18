@@ -45,6 +45,9 @@ private sealed interface ProfileLoadState {
     data class Loaded(val profile: BabyProfile?) : ProfileLoadState
 }
 
+/**
+ * Root Compose entry point observing initial baby profile completion before mounting navigation.
+ */
 @Composable
 fun DayOneApp(container: AppContainer) {
     val systemDark = isSystemInDarkTheme()
@@ -82,6 +85,10 @@ fun DayOneApp(container: AppContainer) {
     }
 }
 
+/**
+ * Hosts the in-app back stack with crisp fade transitions (`using null` to disable `SizeTransform`
+ * overhead) and reuses a single [DayEntryViewModel] keyed by `DayOneRoute.DayEntry.sessionId`.
+ */
 @Composable
 private fun DayOneNavHost(
     container: AppContainer,

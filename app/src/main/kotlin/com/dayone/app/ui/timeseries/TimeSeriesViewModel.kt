@@ -27,6 +27,7 @@ data class MetricSummaryStats(
     val actualMeasurementsCount: Int = 0,
 )
 
+/** Immutable UI state for [TimeSeriesScreen] holding charted points and summary statistics. */
 data class TimeSeriesUiState(
     val selectedMetric: TimeSeriesMetric = TimeSeriesMetric.FEEDINGS,
     val selectedRange: TimeSeriesRange = TimeSeriesRange.DAYS_14,
@@ -41,6 +42,9 @@ data class TimeSeriesUiState(
         get() = selectedPointIndex?.let { points.getOrNull(it) }
 }
 
+/**
+ * Coordinates metric/range selection and builds [TimeSeriesUiState] charts from repository flows.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimeSeriesViewModel(
     initialReferenceMonth: YearMonth,

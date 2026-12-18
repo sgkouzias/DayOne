@@ -40,6 +40,10 @@ import com.dayone.app.ui.theme.styleWeightGramsAndKg
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 
+/**
+ * Weight entry section displaying carried-forward weight banners, gram input with live kg preview,
+ * weight-delta chips, and today's weight clear action.
+ */
 @Composable
 internal fun WeightSection(
     uiState: DayEntryUiState,

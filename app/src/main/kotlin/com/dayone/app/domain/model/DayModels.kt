@@ -7,6 +7,10 @@ enum class BabyGender {
     GIRL,
 }
 
+/**
+ * Stored profile for the baby, used for personalized calendar titles, DayOne badge detection,
+ * and optional historical record alerts.
+ */
 data class BabyProfile(
     val name: String = "",
     val gender: BabyGender? = null,
@@ -22,6 +26,7 @@ enum class FeedingType {
     MIXED,
 }
 
+/** Single timestamped feeding event belonging to a [DayRecord]. */
 data class FeedingSlot(
     val id: Long = 0L,
     val dayDate: LocalDate,
@@ -32,6 +37,12 @@ data class FeedingSlot(
     val orderIndex: Int = 0,
 )
 
+/**
+ * Daily care record aggregating feeding slots, diaper counts, and optional actual weight.
+ *
+ * [supplementMl] and [supplementPerFeedingMl] are always derived from [feedingSlots] so daily
+ * totals stay consistent with individual feeding entries.
+ */
 data class DayRecord(
     val date: LocalDate,
     val hasBreastMilk: Boolean = false,
@@ -68,12 +79,17 @@ data class DayRecord(
         }
 }
 
+/**
+ * Computes average supplement intake per feeding in milliliters, or `null` when either
+ * [feedingCount] or [totalSupplementMl] is non-positive.
+ */
 fun computeSupplementPerFeedingMl(totalSupplementMl: Int, feedingCount: Int): Float? {
     if (feedingCount <= 0 || totalSupplementMl <= 0) return null
     val ratio = totalSupplementMl.toFloat() / feedingCount.toFloat()
     return ratio.takeIf { it.isFinite() && it > 0f }
 }
 
+/** Chronological feeding note prepared for summary sharing. */
 data class SummaryNoteEntry(
     val date: LocalDate,
     val timeMinutesOfDay: Int,
@@ -81,6 +97,7 @@ data class SummaryNoteEntry(
     val orderIndex: Int = 0,
 )
 
+/** Extracts non-blank notes from [slots], sorted chronologically by date, time, order, and ID. */
 fun collectSummaryNotesFromSlots(slots: Iterable<FeedingSlot>): List<SummaryNoteEntry> =
     slots
         .asSequence()
@@ -107,6 +124,7 @@ fun collectSummaryNotesFromSlots(slots: Iterable<FeedingSlot>): List<SummaryNote
         }
         .toList()
 
+/** Extracts and chronologically sorts all non-blank feeding notes across [records]. */
 fun collectSummaryNotesFromRecords(records: Iterable<DayRecord>): List<SummaryNoteEntry> =
     collectSummaryNotesFromSlots(
         records.flatMap { record ->
@@ -116,12 +134,14 @@ fun collectSummaryNotesFromRecords(records: Iterable<DayRecord>): List<SummaryNo
         },
     )
 
+/** Weight value paired with whether it is an actual measurement or carried forward. */
 data class WeightDisplay(
     val grams: Float,
     val isActual: Boolean,
     val measuredOnDate: LocalDate,
 )
 
+/** Computed weight change relative to the previous actual measurement and/or birth weight. */
 data class WeightDeltaSummary(
     val currentWeightGrams: Float,
     val currentDate: LocalDate,
@@ -180,6 +200,7 @@ data class TimeSeriesPoint(
     val hasRecord: Boolean = false,
 )
 
+/** Aggregated metrics and notes across an arbitrary set of user-selected calendar dates. */
 data class SelectedDatesSummary(
     val selectedDates: List<LocalDate>,
     val loggedDaysCount: Int,

@@ -63,6 +63,11 @@ import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalTime
 import java.util.Locale
 
+/**
+ * Modal dialog for creating or editing a [FeedingSlot], featuring exact hour/minute steppers,
+ * a clock picker, feeding type chips, optional `ml`, a multiline wrapping note field, and
+ * `Close`/`Check` action buttons reflecting [hasFeedingSlotUnsavedChanges].
+ */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun FeedingSlotDialog(
@@ -444,6 +449,10 @@ private fun TimeUnitStepper(
 private fun formatTwoDigits(value: Int): String =
     String.format(Locale.US, "%02d", value)
 
+/**
+ * Returns `true` when creating a new slot (`id == 0L`) or when any editable field in the dialog
+ * differs from [initialSlot].
+ */
 internal fun hasFeedingSlotUnsavedChanges(
     initialSlot: FeedingSlot,
     hourText: String,

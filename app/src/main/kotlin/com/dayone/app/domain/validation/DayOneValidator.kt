@@ -16,8 +16,12 @@ sealed interface ValidationResult {
     data class Invalid(val reason: ValidationError) : ValidationResult
 }
 
+/**
+ * Validates user-entered feeding slots and daily care records before persistence.
+ */
 class DayOneValidator {
 
+    /** Validates time-of-day bounds (`0..1439`) and non-negative supplement amount on [slot]. */
     fun validateSlotFields(slot: FeedingSlot): ValidationResult {
         if (slot.timeMinutesOfDay !in MIN_TIME_MINUTES..MAX_TIME_MINUTES) {
             return ValidationResult.Invalid(ValidationError.INVALID_TIME_MINUTES)
@@ -28,6 +32,7 @@ class DayOneValidator {
         return ValidationResult.Valid
     }
 
+    /** Validates diaper counts and optional positive weight measurement on [record]. */
     fun validateDayRecord(record: DayRecord): ValidationResult {
         if (record.urineCount < 0) {
             return ValidationResult.Invalid(ValidationError.NEGATIVE_URINE_COUNT)

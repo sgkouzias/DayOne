@@ -40,6 +40,10 @@ import com.dayone.app.ui.theme.styleWeightGramsAndKg
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 
+/**
+ * Displays monthly feedings, supplement, logged-day, and latest-weight cards plus a share trigger
+ * opening [SummaryShareDialog] with the 3-line monthly header (`boldLineCount = 2`).
+ */
 @Composable
 internal fun MonthlySummaryCard(
     uiState: CalendarUiState,

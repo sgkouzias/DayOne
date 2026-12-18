@@ -64,6 +64,10 @@ import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 
+/**
+ * Daily care entry screen for a single date, hosting feeding slots, breast-milk/supplement summary,
+ * diaper counters, weight entry, daily summary sharing, and top-bar Save (`Check`) feedback.
+ */
 @Composable
 fun DayEntryScreen(
     uiState: DayEntryUiState,

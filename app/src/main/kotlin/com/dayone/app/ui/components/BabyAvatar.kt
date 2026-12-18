@@ -27,6 +27,10 @@ import java.io.File
 
 private val babyAvatarBitmapCache = LruCache<String, ImageBitmap>(4)
 
+/**
+ * Displays the baby's circular/shaped photo decoded on [Dispatchers.IO] and cached in an in-memory
+ * [LruCache], falling back to the DayOne sun badge when [photoPath] is absent or unreadable.
+ */
 @Composable
 fun BabyAvatar(
     photoPath: String?,

@@ -18,6 +18,10 @@ import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
 import com.dayone.app.domain.validation.DayOneValidator
 
+/**
+ * Manual dependency container wiring database DAOs, repositories, use cases, and file stores for the
+ * application lifecycle.
+ */
 class AppContainer(context: Context) {
 
     private val database: DayOneDatabase by lazy {

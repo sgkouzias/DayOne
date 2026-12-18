@@ -11,6 +11,10 @@ import com.dayone.app.data.local.entity.BabyProfileEntity
 import com.dayone.app.data.local.entity.DayRecordEntity
 import com.dayone.app.data.local.entity.FeedingSlotEntity
 
+/**
+ * Room database storing [DayRecordEntity], [FeedingSlotEntity], and singleton [BabyProfileEntity]
+ * rows with schema migrations from v1 through v5.
+ */
 @Database(
     entities = [
         DayRecordEntity::class,

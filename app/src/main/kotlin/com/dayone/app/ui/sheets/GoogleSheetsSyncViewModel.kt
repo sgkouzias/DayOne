@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Immutable UI state for [GoogleSheetsSyncScreen] tracking export/import progress and previews. */
 data class GoogleSheetsSyncUiState(
     val currentDaysCount: Int = 0,
     val currentSlotsCount: Int = 0,
@@ -29,6 +30,9 @@ data class GoogleSheetsSyncUiState(
     val errorMessage: String? = null,
 )
 
+/**
+ * Coordinates `.xlsx`/`.csv` export, file import parsing, and merge/replace confirmation flows.
+ */
 class GoogleSheetsSyncViewModel(
     private val syncUseCase: SyncGoogleSheetsUseCase,
     private val fileManager: GoogleSheetsFileManager,

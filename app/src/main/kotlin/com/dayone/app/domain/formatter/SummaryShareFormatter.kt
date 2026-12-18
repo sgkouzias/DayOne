@@ -8,6 +8,7 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import java.time.LocalDate
 
+/** Input payload used to build a single-day shareable summary. */
 data class DayShareSummaryInput(
     val babyName: String?,
     val babyGender: BabyGender? = null,
@@ -22,6 +23,7 @@ data class DayShareSummaryInput(
     val notes: List<SummaryNoteEntry> = emptyList(),
 )
 
+/** Input payload used to build a monthly/period shareable summary. */
 data class PeriodShareSummaryInput(
     val babyName: String?,
     val babyGender: BabyGender? = null,
@@ -36,6 +38,7 @@ data class PeriodShareSummaryInput(
     val notes: List<SummaryNoteEntry> = emptyList(),
 )
 
+/** Input payload used to build a multi-day selected-dates shareable summary. */
 data class SelectedDatesShareSummaryInput(
     val babyName: String?,
     val babyGender: BabyGender? = null,
@@ -43,12 +46,19 @@ data class SelectedDatesShareSummaryInput(
 )
 
 /**
- * Formats factual Greek text summaries for sharing or copying to the clipboard.
+ * Formats factual Greek plain-text summaries for clipboard copying and `Intent.ACTION_SEND` sharing.
+ *
+ * Outputs clean plain text without Markdown syntax (no `*` markers) so headers, dividers, bullet
+ * items, and chronological notes render consistently across messaging, email, and note apps.
  */
 object SummaryShareFormatter {
 
     internal const val SUMMARY_DIVIDER = "────────────────────"
 
+    /**
+     * Formats a single-day summary starting with an uppercase Greek title (`ΣΥΝΟΨΗ ΗΜΕΡΑΣ ...`),
+     * numeric date line, and horizontal divider.
+     */
     fun formatDaySummary(input: DayShareSummaryInput): String {
         val lines = mutableListOf<String>()
         lines += formatSummaryHeaderTitle(
@@ -78,6 +88,11 @@ object SummaryShareFormatter {
         return lines.joinToString("\n")
     }
 
+    /**
+     * Formats a monthly summary using a clean 3-line header (`ΣΥΝΟΨΗ ΜΗΝΑ ...`, `Μήνας: ...`,
+     * and optional `(N ημέρα/ημέρες)` on its own line) followed by [SUMMARY_DIVIDER] so the day
+     * count never wraps mid-phrase on narrow viewports.
+     */
     fun formatPeriodSummary(input: PeriodShareSummaryInput): String {
         val lines = mutableListOf<String>()
         lines += formatSummaryHeaderTitle(
@@ -111,6 +126,10 @@ object SummaryShareFormatter {
         return lines.joinToString("\n")
     }
 
+    /**
+     * Formats [dates] into a compact Greek label, merging contiguous day runs into ranges and
+     * omitting repeated year suffixes when all dates fall within the same year.
+     */
     fun formatSelectedDatesLabel(dates: Collection<LocalDate>): String {
         val sorted = dates.distinct().sorted()
         if (sorted.isEmpty()) return ""
@@ -161,6 +180,9 @@ object SummaryShareFormatter {
         }
     }
 
+    /**
+     * Formats a multi-day selection summary aligned with the daily and monthly header structure.
+     */
     fun formatSelectedDatesSummary(input: SelectedDatesShareSummaryInput): String {
         val summary = input.summary
         val lines = mutableListOf<String>()

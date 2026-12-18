@@ -19,8 +19,17 @@ data class HistoricalRecordAlert(
     val previousRecordValue: Float,
 )
 
+/**
+ * Detects new historical maximums or minimums when a day's record is saved.
+ */
 class DetectHistoricalRecordsUseCase {
 
+    /**
+     * Compares [candidateRecord] against all other recorded dates in [allHistoricalRecords].
+     *
+     * Requires at least [MIN_HISTORICAL_SAMPLES] other days per metric and skips alerts when
+     * the saved metric matches [previousRecordForDate] within [EPSILON].
+     */
     fun detect(
         candidateRecord: DayRecord,
         allHistoricalRecords: List<DayRecord>,
@@ -69,6 +78,7 @@ class DetectHistoricalRecordsUseCase {
         return alerts
     }
 
+    /** Formats a single [HistoricalRecordAlert] into a Greek snackbar line. */
     fun formatAlertLine(alert: HistoricalRecordAlert): String {
         val prefix = when (alert.type) {
             RecordExtremumType.NEW_MAX -> "Νέο ιστορικό μέγιστο"

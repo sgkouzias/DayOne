@@ -17,6 +17,7 @@ import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromRecords
 import com.dayone.app.domain.repository.DayOneRepository
+import com.dayone.app.domain.repository.observeBabyProfileWithBirthWeight
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
@@ -41,6 +42,10 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
+/**
+ * Grid cell model for [CalendarMonthGrid]; [displayContent] is precomputed off the UI thread
+ * inside [buildCalendarUiState] to avoid formatting work during composition.
+ */
 data class CalendarDayCell(
     val date: LocalDate?,
     val isToday: Boolean = false,
@@ -51,6 +56,10 @@ data class CalendarDayCell(
     val displayContent: CalendarCellDisplayContent = CalendarCellDisplayContent(),
 )
 
+/**
+ * Immutable UI state for [CalendarScreen], including precomputed monthly KPIs, carry-forward
+ * weights, selection snapshot, and shareable summary builders.
+ */
 data class CalendarUiState(
     val displayedMonth: YearMonth = YearMonth.now(),
     val today: LocalDate = LocalDate.now(),
@@ -119,6 +128,13 @@ private data class SelectionSnapshot(
     val summary: SelectedDatesSummary?,
 )
 
+/**
+ * Drives the monthly calendar and multi-day selection state.
+ *
+ * Uses [SharingStarted.Lazily] so returning from [DayEntryScreen] serves live-updated monthly
+ * state immediately without waiting for Room re-subscription, and offloads heavy state assembly
+ * to [computationDispatcher] (`Dispatchers.Default` in production).
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(
     private val repository: DayOneRepository,
@@ -134,17 +150,9 @@ class CalendarViewModel(
     private val isSelectionMode = MutableStateFlow(false)
     private val selectedDates = MutableStateFlow<Set<LocalDate>>(emptySet())
 
-    private val babyProfileFlow = repository.observeBabyProfile().distinctUntilChanged()
-    private val birthActualWeightFlow = babyProfileFlow
-        .map { it?.birthDate }
-        .distinctUntilChanged()
-        .flatMapLatest { birthDate ->
-            if (birthDate == null) {
-                flowOf(null)
-            } else {
-                repository.observeDayRecord(birthDate).map { it?.actualWeightDisplay }
-            }
-        }
+    private val profileWithBirthWeightFlow = repository.observeBabyProfileWithBirthWeight()
+    private val birthActualWeightFlow = profileWithBirthWeightFlow
+        .map { it.second }
         .distinctUntilChanged()
 
     private val monthRecordsFlow = displayedMonth.flatMapLatest { month ->
@@ -160,9 +168,8 @@ class CalendarViewModel(
 
     private val monthUiStateFlow = combine(
         monthRecordsFlow,
-        babyProfileFlow,
-        birthActualWeightFlow,
-    ) { (month, records, priorWeight), babyProfile, birthActualWeight ->
+        profileWithBirthWeightFlow,
+    ) { (month, records, priorWeight), (babyProfile, birthActualWeight) ->
         buildCalendarUiState(
             month = month,
             today = todayProvider(),
@@ -306,6 +313,10 @@ class CalendarViewModel(
     }
 }
 
+/**
+ * Pure state-builder mapping raw monthly records, carry-forward weights, and profile metadata
+ * into a [CalendarUiState] with precomputed cell display strings.
+ */
 internal fun buildCalendarUiState(
     month: YearMonth,
     today: LocalDate,

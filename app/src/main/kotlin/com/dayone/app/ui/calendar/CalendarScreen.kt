@@ -86,6 +86,10 @@ private data class SelectionBarSnapshot(
     val datesLabel: String,
 )
 
+/**
+ * Main monthly calendar dashboard supporting single-day navigation, multi-day drag/tap selection,
+ * monthly/selected shareable summaries, and shortcuts to charts, profile, and spreadsheet sync.
+ */
 @Composable
 fun CalendarScreen(
     uiState: CalendarUiState,

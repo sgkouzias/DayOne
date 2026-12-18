@@ -3,15 +3,28 @@ package com.dayone.app.domain.formatter
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.domain.model.BabyProfile
 
+/**
+ * Formats personalized Greek calendar titles and inflects Greek baby names into the genitive case.
+ */
 object BabyTitleFormatter {
 
     const val DEFAULT_TITLE = "Ημερολόγιο νεογνού"
 
     private val wordRegex = Regex("[^\\s-]+")
 
+    /**
+     * Builds the localized top-bar subtitle from [profile], falling back to [DEFAULT_TITLE] when
+     * no name is configured.
+     */
     fun formatCalendarTitle(profile: BabyProfile?): String =
         formatCalendarTitle(profile?.name.orEmpty(), profile?.gender)
 
+    /**
+     * Builds the localized calendar subtitle for [rawName] and optional [gender].
+     *
+     * Uses `"Ημερολόγιο του/της <γενική>"` when gender is known, or `"Ημερολόγιο • <όνομα>"` when
+     * gender has not been selected.
+     */
     fun formatCalendarTitle(rawName: String, gender: BabyGender?): String {
         val cleanName = normalizeWhitespace(rawName) ?: return DEFAULT_TITLE
 
@@ -22,6 +35,17 @@ object BabyTitleFormatter {
         }
     }
 
+    /**
+     * Inflects each whitespace- or hyphen-separated token of [rawName] into the Greek genitive case.
+     *
+     * When [gender] is `null`, feminine endings are tried first and masculine endings second so
+     * personal summary titles still read naturally without a stored gender. Invariable Greek names
+     * (e.g. `Ελισάβετ`) and non-Greek names are preserved unchanged.
+     *
+     * @param rawName Raw baby name input; extra whitespace is collapsed before inflection.
+     * @param gender Optional baby gender to disambiguate declension rules.
+     * @return The normalized name inflected in genitive case, or an empty string if [rawName] is blank.
+     */
     fun inflectGreekNameToGenitive(rawName: String, gender: BabyGender? = null): String {
         val cleanName = normalizeWhitespace(rawName) ?: return ""
 

@@ -75,6 +75,11 @@ import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 
+/**
+ * Renders the 7-column monthly calendar card with month navigation, unified tap/long-press/drag
+ * date selection, and a `pressedDateProvider` closure so tap feedback updates in the graphics
+ * layer without recomposing sibling cells.
+ */
 @Composable
 internal fun ClassicMonthlyCalendarCard(
     uiState: CalendarUiState,

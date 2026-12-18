@@ -24,7 +24,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +92,9 @@ private val DayOneBadgeAutoSize = TextAutoSize.StepBased(
     stepSize = 0.5.sp,
 )
 
+/**
+ * Pre-formatted display strings for a single [CalendarDayGridCell].
+ */
 data class CalendarCellDisplayContent(
     val showDayOneBadge: Boolean = false,
     val feedingsLabel: String? = null,
@@ -122,6 +124,13 @@ internal fun buildCalendarCellDisplayContent(
     )
 }
 
+/**
+ * Renders a single day (or lightweight padding) cell inside [ClassicMonthlyCalendarCard].
+ *
+ * Uses a fast-path for empty padding slots, allocates selection animations only when selection mode
+ * is active or the cell is selected, and reads [pressedDateProvider] in `graphicsLayer` to avoid
+ * recomposition during tap/navigation transitions.
+ */
 @Composable
 internal fun CalendarDayGridCell(
     cell: CalendarDayCell,

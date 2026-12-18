@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+/** Immutable UI state for [BabyProfileScreen], including draft validation and unsaved tracking. */
 data class BabyProfileUiState(
     val nameInput: String = "",
     val selectedGender: BabyGender? = null,
@@ -34,6 +35,9 @@ data class BabyProfileUiState(
         get() = BabyTitleFormatter.formatCalendarTitle(nameInput, selectedGender)
 }
 
+/**
+ * Manages baby profile onboarding and editing, temporary photo imports, and `hasUnsavedChanges`.
+ */
 class BabyProfileViewModel(
     isOnboarding: Boolean,
     private val repository: DayOneRepository,

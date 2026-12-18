@@ -11,11 +11,16 @@ sealed interface SaveRecordResult {
     data class Error(val error: ValidationError) : SaveRecordResult
 }
 
+/**
+ * Validates and persists a [DayRecord], normalizing [DayRecord.isActualWeightMeasurement] from
+ * whether a weight value is present.
+ */
 class SaveDayRecordUseCase(
     private val repository: DayOneRepository,
     private val validator: DayOneValidator = DayOneValidator(),
 ) {
 
+    /** Validates [record] and writes it to [repository], returning a [SaveRecordResult]. */
     suspend operator fun invoke(record: DayRecord): SaveRecordResult {
         val validation = validator.validateDayRecord(record)
         if (validation is ValidationResult.Invalid) {

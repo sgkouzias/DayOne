@@ -39,6 +39,10 @@ import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 
+/**
+ * Displays the chronological list of [FeedingSlot] entries for the selected day with add, edit,
+ * and delete controls.
+ */
 @Composable
 internal fun FeedingSlotsSection(
     slots: List<FeedingSlot>,
