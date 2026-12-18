@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="DayOne logo" width="128" />
+</p>
+
 # DayOne
 
 Offline-first εφαρμογή Android (Kotlin / Jetpack Compose / Material 3) στα Ελληνικά για την καθημερινή παρακολούθηση νεογνού από την πρώτη ημέρα: θηλασμοί, συμπλήρωμα γάλακτος, πάνες, βάρος, διαδραστικά γραφήματα χρονοσειρών και κοινοποιήσιμες συνόψεις.
