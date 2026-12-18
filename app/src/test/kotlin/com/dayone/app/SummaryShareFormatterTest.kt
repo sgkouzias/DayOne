@@ -55,8 +55,10 @@ class SummaryShareFormatterTest {
         )
 
         val lines = text.lines()
-        assertEquals("Σύνοψη ημέρας Μαρίας", lines[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΜΑΡΙΑΣ", lines[0])
         assertEquals("Ημερομηνία: 16/12/2026", lines[1])
+        assertEquals("────────────────────", lines[2])
+        assertTrue(lines[3].startsWith("• Θηλασμοί:"))
         assertFalse(text.contains("DayOne • Σύνοψη ημέρας"))
         assertFalse(text.contains("Νεογνό:"))
         assertFalse(text.contains("*"))
@@ -90,8 +92,9 @@ class SummaryShareFormatterTest {
         )
 
         val lines = text.lines()
-        assertEquals("Σύνοψη ημέρας", lines[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ", lines[0])
         assertEquals("Ημερομηνία: 16/12/2026", lines[1])
+        assertEquals("────────────────────", lines[2])
         assertFalse(text.contains("Νεογνό:"))
         assertTrue(text.contains("Συμπλήρωμα: 0 ml"))
         assertFalse(text.contains("ml/θηλ."))
@@ -116,8 +119,9 @@ class SummaryShareFormatterTest {
         )
 
         val lines = text.lines()
-        assertEquals("Σύνοψη ημέρας Νίκου", lines[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΝΙΚΟΥ", lines[0])
         assertEquals("Ημερομηνία: 16/12/2026", lines[1])
+        assertEquals("────────────────────", lines[2])
         assertTrue(text.contains("Συμπλήρωμα: 40 ml"))
         assertFalse(text.contains("ml/θηλ."))
         assertTrue(text.contains("Βάρος: Δεν έχει καταχωρηθεί"))
@@ -447,8 +451,9 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("Σύνοψη ημέρας Ιωάννας", girlWithGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ", girlWithGender.lines()[0])
         assertEquals("Ημερομηνία: 18/12/2026", girlWithGender.lines()[1])
+        assertEquals("────────────────────", girlWithGender.lines()[2])
 
         val girlWithoutGender = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
@@ -464,8 +469,9 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("Σύνοψη ημέρας Ιωάννας", girlWithoutGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ", girlWithoutGender.lines()[0])
         assertEquals("Ημερομηνία: 18/12/2026", girlWithoutGender.lines()[1])
+        assertEquals("────────────────────", girlWithoutGender.lines()[2])
 
         val blankName = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
@@ -480,8 +486,9 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("Σύνοψη ημέρας", blankName.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ", blankName.lines()[0])
         assertEquals("Ημερομηνία: 18/12/2026", blankName.lines()[1])
+        assertEquals("────────────────────", blankName.lines()[2])
 
         val foreignFallback = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
@@ -496,7 +503,7 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("Σύνοψη ημέρας Emma", foreignFallback.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ EMMA", foreignFallback.lines()[0])
 
         val invariableGreekFallback = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
@@ -511,7 +518,7 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("Σύνοψη ημέρας Ελισάβετ", invariableGreekFallback.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΕΛΙΣΑΒΕΤ", invariableGreekFallback.lines()[0])
 
         val boyWithGender = SummaryShareFormatter.formatDaySummary(
             DayShareSummaryInput(
@@ -527,14 +534,46 @@ class SummaryShareFormatterTest {
                 weightDelta = null,
             ),
         )
-        assertEquals("Σύνοψη ημέρας Γιάννη", boyWithGender.lines()[0])
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΓΙΑΝΝΗ", boyWithGender.lines()[0])
+
+        val accentedInitial = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Άννα",
+                babyGender = BabyGender.GIRL,
+                date = date,
+                feedingCount = 1,
+                hasBreastMilk = false,
+                totalSupplementMl = 0,
+                urineCount = 1,
+                stoolCount = 0,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΑΝΝΑΣ", accentedInitial.lines()[0])
+
+        val withDialytikaAndTonos = SummaryShareFormatter.formatDaySummary(
+            DayShareSummaryInput(
+                babyName = "Μαΐα",
+                babyGender = BabyGender.GIRL,
+                date = date,
+                feedingCount = 1,
+                hasBreastMilk = false,
+                totalSupplementMl = 0,
+                urineCount = 1,
+                stoolCount = 0,
+                weightDisplay = null,
+                weightDelta = null,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΜΑΪΑΣ", withDialytikaAndTonos.lines()[0])
 
         val uiState = DayEntryUiState(
             date = date,
             babyName = "Ιωάννα",
             babyGender = BabyGender.GIRL,
         )
-        assertTrue(uiState.shareSummaryText.startsWith("Σύνοψη ημέρας Ιωάννας\nΗμερομηνία: 18/12/2026"))
+        assertTrue(uiState.shareSummaryText.startsWith("ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ\nΗμερομηνία: 18/12/2026\n────────────────────"))
     }
 
     @Test
@@ -563,11 +602,12 @@ class SummaryShareFormatterTest {
         }
         assertEquals(
             listOf(
-                FontWeight.Bold to "Σύνοψη ημέρας Ιωάννας",
+                FontWeight.Bold to "ΣΥΝΟΨΗ ΗΜΕΡΑΣ ΙΩΑΝΝΑΣ",
                 FontWeight.Bold to "Ημερομηνία: 18/12/2026",
             ),
             boldSpans,
         )
+        assertEquals("────────────────────", styled.text.lines()[2])
 
         val unstyled = buildStyledSummaryText(summaryText, boldLineCount = 0)
         assertEquals(summaryText, unstyled.text)

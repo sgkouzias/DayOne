@@ -45,17 +45,20 @@ data class SelectedDatesShareSummaryInput(
  */
 object SummaryShareFormatter {
 
+    internal const val DAILY_SUMMARY_DIVIDER = "────────────────────"
+
     fun formatDaySummary(input: DayShareSummaryInput): String {
         val lines = mutableListOf<String>()
         val cleanName = normalizeWhitespace(input.babyName)
-        lines += if (cleanName != null) {
+        val rawTitle = if (cleanName != null) {
             val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
             "Σύνοψη ημέρας $genitiveName"
         } else {
             "Σύνοψη ημέρας"
         }
+        lines += rawTitle.toGreekUppercase()
         lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(input.date)}"
-        lines += ""
+        lines += DAILY_SUMMARY_DIVIDER
 
         val breastMilkSuffix = if (input.hasBreastMilk) " (με μητρικό γάλα)" else ""
         lines += "• Θηλασμοί: ${input.feedingCount}$breastMilkSuffix"
