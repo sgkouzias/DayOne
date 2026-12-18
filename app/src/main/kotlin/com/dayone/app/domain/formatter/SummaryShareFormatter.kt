@@ -86,13 +86,11 @@ object SummaryShareFormatter {
             babyGender = input.babyGender,
         )
 
-        val daysSuffix = if (input.loggedDaysCount > 0) {
+        lines += "Μήνας: ${input.periodLabel}"
+        if (input.loggedDaysCount > 0) {
             val unit = if (input.loggedDaysCount == 1) "ημέρα" else "ημέρες"
-            " (${input.loggedDaysCount} $unit)"
-        } else {
-            ""
+            lines += "(${input.loggedDaysCount} $unit)"
         }
-        lines += "Μήνας: ${input.periodLabel}$daysSuffix"
         lines += SUMMARY_DIVIDER
 
         lines += "• Θηλασμοί: ${input.totalFeedings}"

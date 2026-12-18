@@ -63,6 +63,7 @@ fun SummaryShareDialog(
     shareSubject: String,
     summaryText: String,
     boldLineCount: Int = 0,
+    singleLineIndices: Set<Int> = emptySet(),
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -113,14 +114,72 @@ fun SummaryShareDialog(
                         .fillMaxWidth()
                         .heightIn(max = 280.dp),
                 ) {
-                    Text(
-                        text = displayText,
-                        style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(14.dp),
-                    )
+                    val baseStyle = MaterialTheme.typography.bodyMedium.tabularNumbers()
+                    if (singleLineIndices.isEmpty()) {
+                        Text(
+                            text = displayText,
+                            style = baseStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(14.dp),
+                        )
+                    } else {
+                        val lines = remember(summaryText) { summaryText.split("\n") }
+                        val lastSingleLineIndex = remember(lines, singleLineIndices) {
+                            singleLineIndices.filter { it in lines.indices }.maxOrNull() ?: -1
+                        }
+                        if (lastSingleLineIndex < 0) {
+                            Text(
+                                text = displayText,
+                                style = baseStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(14.dp),
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(14.dp),
+                            ) {
+                                for (index in 0..lastSingleLineIndex) {
+                                    val isSingleLine = index in singleLineIndices
+                                    Text(
+                                        text = lines[index],
+                                        style = if (index < boldLineCount) {
+                                            baseStyle.copy(fontWeight = FontWeight.Bold)
+                                        } else {
+                                            baseStyle
+                                        },
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = if (isSingleLine) 1 else Int.MAX_VALUE,
+                                        softWrap = !isSingleLine,
+                                        overflow = if (isSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (lastSingleLineIndex < lines.lastIndex) {
+                                    val remainingText = remember(lines, lastSingleLineIndex) {
+                                        lines.drop(lastSingleLineIndex + 1).joinToString("\n")
+                                    }
+                                    val remainingBoldCount = (boldLineCount - (lastSingleLineIndex + 1))
+                                        .coerceAtLeast(0)
+                                    val remainingStyled = remember(remainingText, remainingBoldCount) {
+                                        buildStyledSummaryText(remainingText, remainingBoldCount)
+                                    }
+                                    Text(
+                                        text = remainingStyled,
+                                        style = baseStyle,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 AnimatedVisibility(

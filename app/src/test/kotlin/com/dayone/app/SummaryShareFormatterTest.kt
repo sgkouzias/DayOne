@@ -155,9 +155,10 @@ class SummaryShareFormatterTest {
 
         val withKpiLines = withKpi.lines()
         assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΜΑΡΙΑΣ", withKpiLines[0])
-        assertEquals("Μήνας: Δεκέμβριος 2026 (10 ημέρες)", withKpiLines[1])
-        assertEquals("────────────────────", withKpiLines[2])
-        assertTrue(withKpiLines[3].startsWith("• Θηλασμοί:"))
+        assertEquals("Μήνας: Δεκέμβριος 2026", withKpiLines[1])
+        assertEquals("(10 ημέρες)", withKpiLines[2])
+        assertEquals("────────────────────", withKpiLines[3])
+        assertTrue(withKpiLines[4].startsWith("• Θηλασμοί:"))
         assertFalse(withKpi.contains("DayOne • Σύνοψη περιόδου"))
         assertFalse(withKpi.contains("Νεογνό:"))
         assertFalse(withKpi.contains("Περίοδος:"))
@@ -187,8 +188,9 @@ class SummaryShareFormatterTest {
 
         val zeroLines = zeroSupplement.lines()
         assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ", zeroLines[0])
-        assertEquals("Μήνας: Δεκέμβριος 2026 (1 ημέρα)", zeroLines[1])
-        assertEquals("────────────────────", zeroLines[2])
+        assertEquals("Μήνας: Δεκέμβριος 2026", zeroLines[1])
+        assertEquals("(1 ημέρα)", zeroLines[2])
+        assertEquals("────────────────────", zeroLines[3])
         assertFalse(zeroSupplement.contains("Νεογνό:"))
         assertFalse(zeroSupplement.contains("Περίοδος:"))
         assertTrue(zeroSupplement.contains("Συμπλήρωμα: 0 ml"))
@@ -642,8 +644,9 @@ class SummaryShareFormatterTest {
             ),
         )
         assertEquals("ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ", girlWithGender.lines()[0])
-        assertEquals("Μήνας: Δεκέμβριος 2026 (13 ημέρες)", girlWithGender.lines()[1])
-        assertEquals("────────────────────", girlWithGender.lines()[2])
+        assertEquals("Μήνας: Δεκέμβριος 2026", girlWithGender.lines()[1])
+        assertEquals("(13 ημέρες)", girlWithGender.lines()[2])
+        assertEquals("────────────────────", girlWithGender.lines()[3])
 
         val girlWithoutGender = SummaryShareFormatter.formatPeriodSummary(
             PeriodShareSummaryInput(
@@ -777,7 +780,7 @@ class SummaryShareFormatterTest {
         )
         assertTrue(
             calendarState.periodShareSummaryText.startsWith(
-                "ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ\nΜήνας: Δεκέμβριος 2026 (1 ημέρα)\n────────────────────",
+                "ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ\nΜήνας: Δεκέμβριος 2026\n(1 ημέρα)\n────────────────────",
             ),
         )
     }
@@ -809,10 +812,11 @@ class SummaryShareFormatterTest {
         assertEquals(
             listOf(
                 FontWeight.Bold to "ΣΥΝΟΨΗ ΜΗΝΑ ΙΩΑΝΝΑΣ",
-                FontWeight.Bold to "Μήνας: Δεκέμβριος 2026 (13 ημέρες)",
+                FontWeight.Bold to "Μήνας: Δεκέμβριος 2026",
             ),
             boldSpans,
         )
-        assertEquals("────────────────────", styled.text.lines()[2])
+        assertEquals("(13 ημέρες)", styled.text.lines()[2])
+        assertEquals("────────────────────", styled.text.lines()[3])
     }
 }

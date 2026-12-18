@@ -195,6 +195,7 @@ internal fun MonthlySummaryCard(
             shareSubject = "DayOne • ${GreekFormatters.formatMonthYear(uiState.displayedMonth)}",
             summaryText = uiState.periodShareSummaryText,
             boldLineCount = 2,
+            singleLineIndices = setOf(1),
             onDismiss = { showPeriodShareDialog = false },
         )
     }
