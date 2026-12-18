@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -37,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,6 +85,7 @@ fun SummaryShareDialog(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var copiedFeedback by remember(summaryText) { mutableStateOf(false) }
+    var lastShareClickMs by remember { mutableLongStateOf(0L) }
     val displayText = remember(summaryText, boldLineCount) {
         buildStyledSummaryText(summaryText, boldLineCount)
     }
@@ -161,19 +164,29 @@ fun SummaryShareDialog(
                             ) {
                                 for (index in 0..lastSingleLineIndex) {
                                     val isSingleLine = index in singleLineIndices
-                                    Text(
-                                        text = lines[index],
-                                        style = if (index < boldLineCount) {
-                                            baseStyle.copy(fontWeight = FontWeight.Bold)
-                                        } else {
-                                            baseStyle
-                                        },
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = if (isSingleLine) 1 else Int.MAX_VALUE,
-                                        softWrap = !isSingleLine,
-                                        overflow = if (isSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                    val lineStyle = if (index < boldLineCount) {
+                                        baseStyle.copy(fontWeight = FontWeight.Bold)
+                                    } else {
+                                        baseStyle
+                                    }
+                                    if (isSingleLine) {
+                                        AutoSizeSingleLineText(
+                                            text = lines[index],
+                                            style = lineStyle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            minFontSize = 11.sp,
+                                            maxFontSize = 14.sp,
+                                            stepSize = 0.5.sp,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    } else {
+                                        Text(
+                                            text = lines[index],
+                                            style = lineStyle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
                                 if (lastSingleLineIndex < lines.lastIndex) {
                                     val remainingText = remember(lines, lastSingleLineIndex) {
@@ -255,6 +268,9 @@ fun SummaryShareDialog(
                 }
                 Button(
                     onClick = {
+                        val nowMs = SystemClock.elapsedRealtime()
+                        if (nowMs - lastShareClickMs < 600L) return@Button
+                        lastShareClickMs = nowMs
                         haptic.performConfirm()
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"

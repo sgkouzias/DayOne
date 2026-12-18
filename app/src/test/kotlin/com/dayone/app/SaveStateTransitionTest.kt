@@ -14,7 +14,10 @@ import com.dayone.app.ui.dayentry.hasFeedingSlotUnsavedChanges
 import com.dayone.app.ui.profile.BabyProfileViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -331,6 +334,93 @@ class SaveStateTransitionTest {
                 note = "Αλλαγή",
             ),
         )
+    }
+
+    @Test
+    fun `DayEntryViewModel openSession on same date restores persisted weight and clears discarded draft`() =
+        runTest {
+            val d1 = LocalDate.of(2026, 12, 10)
+            val repo = FakeDayOneRepository()
+            repo.saveDayRecord(
+                DayRecord(
+                    date = d1,
+                    hasBreastMilk = true,
+                    urineCount = 3,
+                    stoolCount = 1,
+                    weightGrams = 3400f,
+                    isActualWeightMeasurement = true,
+                ),
+            )
+
+            val vm = DayEntryViewModel(
+                initialDate = d1,
+                repository = repo,
+                manageFeedingSlot = ManageFeedingSlotUseCase(repo),
+                saveDayRecord = SaveDayRecordUseCase(repo),
+                resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+            )
+
+            vm.openSession(sessionId = 100L, date = d1)
+            assertEquals("3400", vm.uiState.value.weightGramsText)
+            assertFalse(vm.uiState.value.hasUnsavedChanges)
+
+            vm.onWeightGramsChange("3500")
+            assertTrue(vm.uiState.value.hasUnsavedChanges)
+            assertEquals("3500", vm.uiState.value.weightGramsText)
+
+            // Re-opening the same date with a new sessionId must discard the draft and restore 3400
+            vm.openSession(sessionId = 200L, date = d1)
+            assertEquals("3400", vm.uiState.value.weightGramsText)
+            assertFalse(vm.uiState.value.hasUnsavedChanges)
+            assertTrue(vm.uiState.value.isActualWeightSavedToday)
+
+            // Subsequent edit comparisons must still reference persisted 3400 g
+            vm.onWeightGramsChange("3450")
+            assertTrue(vm.uiState.value.hasUnsavedChanges)
+            vm.onWeightGramsChange("3400")
+            assertFalse(vm.uiState.value.hasUnsavedChanges)
+        }
+
+    @Test
+    fun `DayEntryViewModel onSaveSlot ignores rapid duplicate clicks while save is in flight`() {
+        val standardDispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(standardDispatcher)
+        try {
+            runTest(standardDispatcher) {
+                val d1 = LocalDate.of(2026, 12, 10)
+                val repo = FakeDayOneRepository()
+                val vm = DayEntryViewModel(
+                    initialDate = d1,
+                    repository = repo,
+                    manageFeedingSlot = ManageFeedingSlotUseCase(repo),
+                    saveDayRecord = SaveDayRecordUseCase(repo),
+                    resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+                    computationDispatcher = standardDispatcher,
+                )
+                advanceUntilIdle()
+
+                vm.onOpenAddSlotDialog()
+                vm.onSaveSlot(
+                    timeMinutesOfDay = 10 * 60,
+                    feedingType = FeedingType.SUPPLEMENT,
+                    amountMlRaw = "50",
+                    note = "Διπλό πάτημα",
+                )
+                vm.onSaveSlot(
+                    timeMinutesOfDay = 10 * 60,
+                    feedingType = FeedingType.SUPPLEMENT,
+                    amountMlRaw = "50",
+                    note = "Διπλό πάτημα",
+                )
+                advanceUntilIdle()
+
+                val saved = repo.observeDayRecord(d1).first()
+                assertNotNull(saved)
+                assertEquals(1, saved!!.feedingSlots.size)
+            }
+        } finally {
+            Dispatchers.setMain(testDispatcher)
+        }
     }
 }
 

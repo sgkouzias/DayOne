@@ -1,5 +1,6 @@
 package com.dayone.app.ui.dayentry
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +94,20 @@ fun DayEntryScreen(
     onDismissRecordAlerts: () -> Unit = onDismissFeedback,
 ) {
     var showShareDialog by remember { mutableStateOf(false) }
+    var pendingNavigationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val layoutDirection = LocalLayoutDirection.current
+
+    fun requestNavigation(action: () -> Unit) {
+        if (uiState.hasUnsavedChanges) {
+            pendingNavigationAction = action
+        } else {
+            action()
+        }
+    }
+
+    BackHandler(enabled = uiState.hasUnsavedChanges) {
+        pendingNavigationAction = onBack
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -104,8 +121,8 @@ fun DayEntryScreen(
             DayEntryTopBar(
                 date = uiState.date,
                 hasUnsavedChanges = uiState.hasUnsavedChanges,
-                onBack = onBack,
-                onSelectDate = onSelectDate,
+                onBack = { requestNavigation(onBack) },
+                onSelectDate = { date -> requestNavigation { onSelectDate(date) } },
                 onOpenSummary = { showShareDialog = true },
                 onSaveRecord = onSaveRecord,
             )
@@ -119,6 +136,7 @@ fun DayEntryScreen(
                     top = innerPadding.calculateTopPadding(),
                     end = innerPadding.calculateEndPadding(layoutDirection),
                 )
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = 16.dp,
@@ -191,6 +209,48 @@ fun DayEntryScreen(
             summaryText = uiState.shareSummaryText,
             boldLineCount = 2,
             onDismiss = { showShareDialog = false },
+        )
+    }
+
+    val confirmDiscardAction = pendingNavigationAction
+    if (confirmDiscardAction != null) {
+        AlertDialog(
+            onDismissRequest = { pendingNavigationAction = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Μη αποθηκευμένες αλλαγές") },
+            text = {
+                Text(
+                    "Υπάρχουν μη αποθηκευμένες αλλαγές στο βάρος. Θέλετε να απορριφθούν;",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingNavigationAction = null
+                        confirmDiscardAction()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(
+                        text = "Απόρριψη",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingNavigationAction = null }) {
+                    Text(
+                        text = "Παραμονή",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            },
         )
     }
 }

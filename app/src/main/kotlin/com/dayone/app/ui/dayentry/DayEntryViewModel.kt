@@ -131,12 +131,19 @@ class DayEntryViewModel(
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel() {
 
-    private val selectedDate = MutableStateFlow(initialDate)
+    private data class SelectedDayRequest(
+        val date: LocalDate,
+        val requestId: Long = 0L,
+    )
+
+    private val selectedDayRequest = MutableStateFlow(SelectedDayRequest(initialDate))
     private val _uiState = MutableStateFlow(DayEntryUiState(date = initialDate))
     val uiState: StateFlow<DayEntryUiState> = _uiState.asStateFlow()
 
     private var activeSessionId: Long? = null
     private var hasUnsavedWeightEdit = false
+    private var isSavingRecord = false
+    private var isSavingSlot = false
     private var latestPersistedRecord: DayRecord? = null
     private val notifiedKeysByDate = mutableMapOf<LocalDate, MutableSet<String>>()
 
@@ -153,7 +160,7 @@ class DayEntryViewModel(
     init {
         val profileWithBirthWeightFlow = repository.observeBabyProfileWithBirthWeight()
 
-        val dayDataFlow = selectedDate.flatMapLatest { date ->
+        val dayDataFlow = selectedDayRequest.flatMapLatest { (date, _) ->
             combine(
                 repository.observeDayRecord(date),
                 repository.observeLatestActualWeightBefore(date),
@@ -232,10 +239,13 @@ class DayEntryViewModel(
 
     fun onSelectDate(newDate: LocalDate) {
         hasUnsavedWeightEdit = false
-        latestPersistedRecord = null
+        val sameDate = _uiState.value.date == newDate
+        val persistedForSameDate = if (sameDate) latestPersistedRecord else null
+        if (!sameDate) {
+            latestPersistedRecord = null
+        }
         _uiState.update { prev ->
-            val dateChanged = prev.date != newDate
-            if (dateChanged) {
+            if (!sameDate) {
                 prev.copy(
                     date = newDate,
                     feedingSlots = emptyList(),
@@ -254,8 +264,16 @@ class DayEntryViewModel(
                     editingSlot = null,
                 )
             } else {
+                val isActual = persistedForSameDate?.isActualWeightMeasurement == true &&
+                    persistedForSameDate.weightGrams != null
                 prev.copy(
                     date = newDate,
+                    weightGramsText = persistedForSameDate?.weightGrams
+                        ?.takeIf { isActual }
+                        ?.roundToInt()
+                        ?.toString()
+                        .orEmpty(),
+                    isActualWeightSavedToday = isActual,
                     hasUnsavedChanges = false,
                     validationMessage = null,
                     saveFeedbackMessage = null,
@@ -265,7 +283,7 @@ class DayEntryViewModel(
                 )
             }
         }
-        selectedDate.value = newDate
+        selectedDayRequest.update { SelectedDayRequest(newDate, it.requestId + 1L) }
     }
 
     fun onToggleBreastMilk(enabled: Boolean) {
@@ -405,49 +423,55 @@ class DayEntryViewModel(
     }
 
     fun onSaveRecord() {
+        if (isSavingRecord) return
+        isSavingRecord = true
         viewModelScope.launch {
-            val state = _uiState.value
-            val record = buildRecordFromState(state)
-            if (record == null) {
-                _uiState.update { current ->
-                    current.copy(
-                        validationMessage = "Ελέγξτε την τιμή βάρους (θετικός αριθμός σε γραμμάρια > 0).",
-                        saveFeedbackMessage = null,
-                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
-                    )
-                }
-                return@launch
-            }
-
-            val previous = repository.observeDayRecord(state.date).first()
-            when (val result = saveDayRecord(record)) {
-                is SaveRecordResult.Success -> {
-                    hasUnsavedWeightEdit = false
-                    val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
-                    latestPersistedRecord = saved
-                    _uiState.update {
-                        it.copy(
-                            weightGramsText = saved.weightGrams?.roundToInt()?.toString().orEmpty(),
-                            hasUnsavedChanges = false,
-                            validationMessage = null,
-                            saveFeedbackMessage = "Οι καταχωρήσεις για ${GreekFormatters.formatShortDate(state.date)} αποθηκεύτηκαν.",
-                        )
-                    }
-                    evaluateAndEmitRecordAlerts(
-                        savedRecord = saved,
-                        previousRecordForDate = previous,
-                    )
-                }
-
-                is SaveRecordResult.Error -> {
+            try {
+                val state = _uiState.value
+                val record = buildRecordFromState(state)
+                if (record == null) {
                     _uiState.update { current ->
                         current.copy(
-                            validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                            validationMessage = "Ελέγξτε την τιμή βάρους (θετικός αριθμός σε γραμμάρια > 0).",
                             saveFeedbackMessage = null,
                             hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
                         )
                     }
+                    return@launch
                 }
+
+                val previous = repository.observeDayRecord(state.date).first()
+                when (val result = saveDayRecord(record)) {
+                    is SaveRecordResult.Success -> {
+                        hasUnsavedWeightEdit = false
+                        val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
+                        latestPersistedRecord = saved
+                        _uiState.update {
+                            it.copy(
+                                weightGramsText = saved.weightGrams?.roundToInt()?.toString().orEmpty(),
+                                hasUnsavedChanges = false,
+                                validationMessage = null,
+                                saveFeedbackMessage = "Οι καταχωρήσεις για ${GreekFormatters.formatShortDate(state.date)} αποθηκεύτηκαν.",
+                            )
+                        }
+                        evaluateAndEmitRecordAlerts(
+                            savedRecord = saved,
+                            previousRecordForDate = previous,
+                        )
+                    }
+
+                    is SaveRecordResult.Error -> {
+                        _uiState.update { current ->
+                            current.copy(
+                                validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                                saveFeedbackMessage = null,
+                                hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
+                            )
+                        }
+                    }
+                }
+            } finally {
+                isSavingRecord = false
             }
         }
     }
@@ -496,64 +520,70 @@ class DayEntryViewModel(
         amountMlRaw: String,
         note: String,
     ) {
+        if (isSavingSlot) return
+        val stateSnapshot = _uiState.value
+        val editing = stateSnapshot.editingSlot ?: return
+        isSavingSlot = true
         viewModelScope.launch {
-            val state = _uiState.value
-            val editing = state.editingSlot ?: return@launch
-            val trimmedAmount = amountMlRaw.trim()
-            val parsedAmount = if (trimmedAmount.isEmpty()) {
-                null
-            } else {
-                trimmedAmount.toIntOrNull() ?: run {
-                    _uiState.update {
-                        it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός >= 0.")
-                    }
-                    return@launch
-                }
-            }
-
-            val slot = editing.copy(
-                dayDate = state.date,
-                timeMinutesOfDay = timeMinutesOfDay,
-                feedingType = feedingType,
-                amountMl = parsedAmount,
-                note = note,
-            )
-
-            val previous = repository.observeDayRecord(state.date).first()
-            val result = if (editing.id == 0L) {
-                manageFeedingSlot.addSlot(slot)
-            } else {
-                manageFeedingSlot.updateSlot(slot)
-            }
-
-            when (result) {
-                is SlotResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isSlotDialogOpen = false,
-                            editingSlot = null,
-                            validationMessage = null,
-                            saveFeedbackMessage = null,
-                        )
-                    }
-                    val updated = repository.observeDayRecord(state.date).first()
-                    if (updated != null) {
-                        evaluateAndEmitRecordAlerts(
-                            savedRecord = updated,
-                            previousRecordForDate = previous,
-                        )
+            try {
+                val trimmedAmount = amountMlRaw.trim()
+                val parsedAmount = if (trimmedAmount.isEmpty()) {
+                    null
+                } else {
+                    trimmedAmount.toIntOrNull() ?: run {
+                        _uiState.update {
+                            it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός >= 0.")
+                        }
+                        return@launch
                     }
                 }
 
-                is SlotResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isSlotDialogOpen = false,
-                            editingSlot = null,
-                            validationMessage = GreekFormatters.validationErrorMessage(result.error),
-                        )
+                val slot = editing.copy(
+                    dayDate = stateSnapshot.date,
+                    timeMinutesOfDay = timeMinutesOfDay,
+                    feedingType = feedingType,
+                    amountMl = parsedAmount,
+                    note = note,
+                )
+
+                val previous = repository.observeDayRecord(stateSnapshot.date).first()
+                val result = if (editing.id == 0L) {
+                    manageFeedingSlot.addSlot(slot)
+                } else {
+                    manageFeedingSlot.updateSlot(slot)
+                }
+
+                when (result) {
+                    is SlotResult.Success -> {
+                        _uiState.update {
+                            it.copy(
+                                isSlotDialogOpen = false,
+                                editingSlot = null,
+                                validationMessage = null,
+                                saveFeedbackMessage = null,
+                            )
+                        }
+                        val updated = repository.observeDayRecord(stateSnapshot.date).first()
+                        if (updated != null) {
+                            evaluateAndEmitRecordAlerts(
+                                savedRecord = updated,
+                                previousRecordForDate = previous,
+                            )
+                        }
+                    }
+
+                    is SlotResult.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isSlotDialogOpen = false,
+                                editingSlot = null,
+                                validationMessage = GreekFormatters.validationErrorMessage(result.error),
+                            )
+                        }
                     }
                 }
+            } finally {
+                isSavingSlot = false
             }
         }
     }

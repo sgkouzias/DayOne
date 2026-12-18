@@ -115,6 +115,12 @@ private fun DayOneNavHost(
         }
     }
 
+    fun popRoute(expectedRoute: DayOneRoute) {
+        if (backStack.size > 1 && backStack.lastOrNull() == expectedRoute) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+    }
+
     fun openCalendarAsRoot(vararg extraRoutes: DayOneRoute) {
         backStack.clear()
         backStack.add(DayOneRoute.Calendar)
@@ -165,7 +171,7 @@ private fun DayOneNavHost(
                     isDarkTheme = isDarkTheme,
                     onBack = {
                         vm.onDiscardTemporaryPhotos()
-                        popBackStack()
+                        popRoute(route)
                     },
                     onNameChange = vm::onNameChange,
                     onGenderSelect = vm::onGenderSelect,
@@ -179,7 +185,7 @@ private fun DayOneNavHost(
                             if (route.isOnboarding) {
                                 openCalendarAsRoot()
                             } else {
-                                popBackStack()
+                                popRoute(route)
                             }
                         }
                     },
@@ -244,7 +250,7 @@ private fun DayOneNavHost(
 
                 GoogleSheetsSyncScreen(
                     uiState = uiState,
-                    onBack = ::popBackStack,
+                    onBack = { popRoute(route) },
                     onExport = vm::onExport,
                     buildShareIntent = container.googleSheetsFileManager::buildShareIntent,
                     onImportFileSelected = vm::onImportFileSelected,
@@ -275,7 +281,7 @@ private fun DayOneNavHost(
 
                 DayEntryScreen(
                     uiState = uiState,
-                    onBack = ::popBackStack,
+                    onBack = { popRoute(route) },
                     onSelectDate = vm::onSelectDate,
                     onOpenAddSlot = vm::onOpenAddSlotDialog,
                     onOpenEditSlot = vm::onOpenEditSlotDialog,
@@ -308,7 +314,7 @@ private fun DayOneNavHost(
 
                 TimeSeriesScreen(
                     uiState = uiState,
-                    onBack = ::popBackStack,
+                    onBack = { popRoute(route) },
                     onSelectMetric = vm::onSelectMetric,
                     onSelectRange = vm::onSelectRange,
                     onShiftMonth = vm::onShiftReferenceMonth,
