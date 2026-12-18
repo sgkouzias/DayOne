@@ -349,6 +349,13 @@ fun AutoSizeSingleLineText(
     stepSize: TextUnit = 0.25.sp,
     overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
+    val autoSize = remember(minFontSize, maxFontSize, stepSize) {
+        TextAutoSize.StepBased(
+            minFontSize = minFontSize,
+            maxFontSize = maxFontSize,
+            stepSize = stepSize,
+        )
+    }
     Text(
         text = text,
         style = style,
@@ -358,11 +365,7 @@ fun AutoSizeSingleLineText(
         maxLines = 1,
         softWrap = false,
         overflow = overflow,
-        autoSize = TextAutoSize.StepBased(
-            minFontSize = minFontSize,
-            maxFontSize = maxFontSize,
-            stepSize = stepSize,
-        ),
+        autoSize = autoSize,
         modifier = modifier,
     )
 }
@@ -384,6 +387,13 @@ fun AutoSizeSingleLineText(
     stepSize: TextUnit = 0.25.sp,
     overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
+    val autoSize = remember(minFontSize, maxFontSize, stepSize) {
+        TextAutoSize.StepBased(
+            minFontSize = minFontSize,
+            maxFontSize = maxFontSize,
+            stepSize = stepSize,
+        )
+    }
     Text(
         text = text,
         style = style,
@@ -393,11 +403,7 @@ fun AutoSizeSingleLineText(
         maxLines = 1,
         softWrap = false,
         overflow = overflow,
-        autoSize = TextAutoSize.StepBased(
-            minFontSize = minFontSize,
-            maxFontSize = maxFontSize,
-            stepSize = stepSize,
-        ),
+        autoSize = autoSize,
         modifier = modifier,
     )
 }

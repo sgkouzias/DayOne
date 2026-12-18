@@ -1,5 +1,7 @@
 package com.dayone.app.ui.calendar
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -21,6 +23,8 @@ import com.dayone.app.domain.repository.observeBabyProfileWithBirthWeight
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.ui.theme.styleWeightDelta
+import com.dayone.app.ui.theme.styleWeightGramsAndKg
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -46,6 +51,7 @@ import java.time.YearMonth
  * Grid cell model for [CalendarMonthGrid]; [displayContent] is precomputed off the UI thread
  * inside [buildCalendarUiState] to avoid formatting work during composition.
  */
+@Immutable
 data class CalendarDayCell(
     val date: LocalDate?,
     val isToday: Boolean = false,
@@ -60,11 +66,13 @@ data class CalendarDayCell(
  * Immutable UI state for [CalendarScreen], including precomputed monthly KPIs, carry-forward
  * weights, selection snapshot, and shareable summary builders.
  */
+@Immutable
 data class CalendarUiState(
     val displayedMonth: YearMonth = YearMonth.now(),
     val today: LocalDate = LocalDate.now(),
     val babyProfile: BabyProfile? = null,
     val calendarSubtitle: String = BabyTitleFormatter.DEFAULT_TITLE,
+    val monthYearLabel: String = GreekFormatters.formatMonthYear(displayedMonth),
     val cells: List<CalendarDayCell> = emptyList(),
     val monthTotalFeedings: Int = 0,
     val monthTotalSupplementMl: Int = 0,
@@ -72,7 +80,13 @@ data class CalendarUiState(
     val monthTotalStool: Int = 0,
     val loggedDaysCount: Int = 0,
     val latestDisplayWeight: WeightDisplay? = null,
+    val latestWeightSubtitle: String? = latestDisplayWeight?.let(::formatLatestWeightSubtitle),
+    val latestWeightStyledText: AnnotatedString? = latestDisplayWeight?.let {
+        styleWeightGramsAndKg(GreekFormatters.formatWeightGramsAndKg(it.grams))
+    },
     val latestWeightDelta: WeightDeltaSummary? = null,
+    val latestWeightDeltaLabel: String? = latestWeightDelta?.let(WeightDeltaFormatter::formatCompact),
+    val latestWeightDeltaStyledText: AnnotatedString? = latestWeightDeltaLabel?.let(::styleWeightDelta),
     val monthNotes: List<SummaryNoteEntry> = emptyList(),
     val isSelectionMode: Boolean = false,
     val selectedDates: Set<LocalDate> = emptySet(),
@@ -83,9 +97,6 @@ data class CalendarUiState(
 
     val showTodayAction: Boolean
         get() = !isCurrentMonth
-
-    val latestWeightDeltaLabel: String?
-        get() = latestWeightDelta?.let(WeightDeltaFormatter::formatCompact)
 
     val selectedDatesCount: Int
         get() = selectedDates.size
@@ -109,7 +120,7 @@ data class CalendarUiState(
             PeriodShareSummaryInput(
                 babyName = babyProfile?.name,
                 babyGender = babyProfile?.gender,
-                periodLabel = GreekFormatters.formatMonthYear(displayedMonth),
+                periodLabel = monthYearLabel,
                 loggedDaysCount = loggedDaysCount,
                 totalFeedings = monthTotalFeedings,
                 totalSupplementMl = monthTotalSupplementMl,
@@ -120,6 +131,15 @@ data class CalendarUiState(
                 notes = monthNotes,
             ),
         )
+}
+
+private fun formatLatestWeightSubtitle(weight: WeightDisplay): String {
+    val dateLabel = GreekFormatters.formatShortDate(weight.measuredOnDate)
+    return if (weight.isActual) {
+        "Τελευταία ζύγιση ($dateLabel)"
+    } else {
+        "Από προηγούμενη ζύγιση ($dateLabel)"
+    }
 }
 
 private data class SelectionSnapshot(
@@ -159,28 +179,50 @@ class CalendarViewModel(
         val startDate = month.atDay(1)
         val endDate = month.atEndOfMonth()
         combine(
-            repository.observeRecordsInRange(startDate, endDate),
-            repository.observeLatestActualWeightBefore(startDate),
+            repository.observeRecordsInRange(startDate, endDate).distinctUntilChanged(),
+            repository.observeLatestActualWeightBefore(startDate).distinctUntilChanged(),
         ) { records, priorWeight ->
             Triple(month, records, priorWeight)
         }
     }
 
-    private val monthUiStateFlow = combine(
-        monthRecordsFlow,
-        profileWithBirthWeightFlow,
-    ) { (month, records, priorWeight), (babyProfile, birthActualWeight) ->
-        buildCalendarUiState(
-            month = month,
-            today = todayProvider(),
-            records = records,
-            priorWeight = priorWeight,
-            babyProfile = babyProfile,
-            resolveWeightCarryForward = resolveWeightCarryForward,
-            birthActualWeight = birthActualWeight,
-            computeWeightDelta = computeWeightDelta,
-        )
-    }.flowOn(computationDispatcher)
+    private val initialUiState = buildCalendarUiState(
+        month = displayedMonth.value,
+        today = todayProvider(),
+        records = emptyList(),
+        priorWeight = null,
+        babyProfile = null,
+        resolveWeightCarryForward = resolveWeightCarryForward,
+        computeWeightDelta = computeWeightDelta,
+    )
+
+    private val monthUiStateFlow = flow {
+        val monthCache = object : LinkedHashMap<YearMonth, CalendarUiState>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<YearMonth, CalendarUiState>?): Boolean =
+                size > 6
+        }
+        monthCache[initialUiState.displayedMonth] = initialUiState
+        combine(
+            monthRecordsFlow,
+            profileWithBirthWeightFlow,
+        ) { (month, records, priorWeight), (babyProfile, birthActualWeight) ->
+            val built = buildCalendarUiState(
+                month = month,
+                today = todayProvider(),
+                records = records,
+                priorWeight = priorWeight,
+                babyProfile = babyProfile,
+                resolveWeightCarryForward = resolveWeightCarryForward,
+                birthActualWeight = birthActualWeight,
+                computeWeightDelta = computeWeightDelta,
+                previousState = monthCache[month],
+            )
+            monthCache[month] = built
+            built
+        }.collect { emit(it) }
+    }
+        .distinctUntilChanged()
+        .flowOn(computationDispatcher)
 
     private val selectedDatesSummaryFlow = selectedDates
         .flatMapLatest { dates ->
@@ -190,8 +232,8 @@ class CalendarViewModel(
                 val minDate = dates.min()
                 val maxDate = dates.max()
                 combine(
-                    repository.observeRecordsInRange(minDate, maxDate),
-                    repository.observeLatestActualWeightBefore(minDate),
+                    repository.observeRecordsInRange(minDate, maxDate).distinctUntilChanged(),
+                    repository.observeLatestActualWeightBefore(minDate).distinctUntilChanged(),
                     birthActualWeightFlow,
                 ) { spanRecords, priorBeforeSpan, birthWeight ->
                     buildSelectedDatesSummary(
@@ -221,28 +263,33 @@ class CalendarViewModel(
         monthUiStateFlow,
         selectionSnapshotFlow,
     ) { monthState, snapshot ->
-        monthState.copy(
-            cells = monthState.cells.map { cell ->
-                cell.copy(isSelected = cell.date != null && cell.date in snapshot.selectedDates)
-            },
-            isSelectionMode = snapshot.isSelectionMode,
-            selectedDates = snapshot.selectedDates,
-            selectedDatesSummary = snapshot.summary,
-        )
+        if (
+            snapshot.selectedDates.isEmpty() &&
+            !snapshot.isSelectionMode &&
+            snapshot.summary == null &&
+            monthState.selectedDates.isEmpty() &&
+            !monthState.isSelectionMode &&
+            monthState.selectedDatesSummary == null
+        ) {
+            monthState
+        } else {
+            val updatedCells = monthState.cells.map { cell ->
+                val shouldBeSelected = cell.date != null && cell.date in snapshot.selectedDates
+                if (cell.isSelected == shouldBeSelected) cell else cell.copy(isSelected = shouldBeSelected)
+            }
+            monthState.copy(
+                cells = updatedCells,
+                isSelectionMode = snapshot.isSelectionMode,
+                selectedDates = snapshot.selectedDates,
+                selectedDatesSummary = snapshot.summary,
+            )
+        }
     }
         .flowOn(computationDispatcher)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Lazily,
-            initialValue = buildCalendarUiState(
-                month = YearMonth.from(todayProvider()),
-                today = todayProvider(),
-                records = emptyList(),
-                priorWeight = null,
-                babyProfile = null,
-                resolveWeightCarryForward = resolveWeightCarryForward,
-                computeWeightDelta = computeWeightDelta,
-            ),
+            initialValue = initialUiState,
         )
 
     fun onPreviousMonth() {
@@ -329,6 +376,7 @@ internal fun buildCalendarUiState(
     isSelectionMode: Boolean = false,
     selectedDates: Set<LocalDate> = emptySet(),
     selectedDatesSummary: SelectedDatesSummary? = null,
+    previousState: CalendarUiState? = null,
 ): CalendarUiState {
     val monthDates = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val recordsByDate = records.associateBy { it.date }
@@ -342,14 +390,23 @@ internal fun buildCalendarUiState(
     val totalSlotsRaw = firstDayOffset + month.lengthOfMonth()
     val totalGridCells = ((totalSlotsRaw + 6) / 7) * 7
     val birthDate = babyProfile?.birthDate
+    val reusableCells = previousState
+        ?.takeIf { it.displayedMonth == month && it.cells.size == totalGridCells }
+        ?.cells
 
     val cells = List(totalGridCells) { index ->
         val dayNumber = index - firstDayOffset + 1
+        val prevCell = reusableCells?.get(index)
         if (dayNumber !in 1..month.lengthOfMonth()) {
-            CalendarDayCell(
-                date = null,
-                isWeekend = (index % 7) >= 5,
-            )
+            val isWeekend = (index % 7) >= 5
+            if (prevCell != null && prevCell.date == null && prevCell.isWeekend == isWeekend) {
+                prevCell
+            } else {
+                CalendarDayCell(
+                    date = null,
+                    isWeekend = isWeekend,
+                )
+            }
         } else {
             val date = month.atDay(dayNumber)
             val record = recordsByDate[date]
@@ -364,19 +421,44 @@ internal fun buildCalendarUiState(
                 weightDisplay = weightDisplay,
                 hasAnyLoggedData = record?.hasAnyLoggedData == true,
             )
+            val isToday = date == today
             val isDayOne = birthDate != null && date == birthDate
-            CalendarDayCell(
-                date = date,
-                isToday = date == today,
-                isDayOne = isDayOne,
-                isWeekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY,
-                isSelected = date in selectedDates,
-                summary = summary,
-                displayContent = buildCalendarCellDisplayContent(
+            val isSelected = date in selectedDates
+            val isWeekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY
+            if (
+                prevCell != null &&
+                prevCell.date == date &&
+                prevCell.isToday == isToday &&
+                prevCell.isDayOne == isDayOne &&
+                prevCell.isSelected == isSelected &&
+                prevCell.summary == summary
+            ) {
+                prevCell
+            } else if (
+                prevCell != null &&
+                prevCell.date == date &&
+                prevCell.isDayOne == isDayOne &&
+                prevCell.summary == summary
+            ) {
+                prevCell.copy(
+                    isToday = isToday,
+                    isWeekend = isWeekend,
+                    isSelected = isSelected,
+                )
+            } else {
+                CalendarDayCell(
+                    date = date,
+                    isToday = isToday,
                     isDayOne = isDayOne,
+                    isWeekend = isWeekend,
+                    isSelected = isSelected,
                     summary = summary,
-                ),
-            )
+                    displayContent = buildCalendarCellDisplayContent(
+                        isDayOne = isDayOne,
+                        summary = summary,
+                    ),
+                )
+            }
         }
     }
 
@@ -395,11 +477,40 @@ internal fun buildCalendarUiState(
         birthActualWeight = effectiveBirthWeight,
     )
 
+    val monthYearLabel = if (previousState?.displayedMonth == month) {
+        previousState.monthYearLabel
+    } else {
+        GreekFormatters.formatMonthYear(month)
+    }
+    val latestWeightSubtitle = if (previousState?.latestDisplayWeight == latestWeightInMonth) {
+        previousState?.latestWeightSubtitle
+    } else {
+        latestWeightInMonth?.let(::formatLatestWeightSubtitle)
+    }
+    val latestWeightStyledText = if (previousState?.latestDisplayWeight == latestWeightInMonth) {
+        previousState?.latestWeightStyledText
+    } else {
+        latestWeightInMonth?.let {
+            styleWeightGramsAndKg(GreekFormatters.formatWeightGramsAndKg(it.grams))
+        }
+    }
+    val latestWeightDeltaLabel = if (previousState?.latestWeightDelta == latestWeightDelta) {
+        previousState?.latestWeightDeltaLabel
+    } else {
+        latestWeightDelta?.let(WeightDeltaFormatter::formatCompact)
+    }
+    val latestWeightDeltaStyledText = if (previousState?.latestWeightDelta == latestWeightDelta) {
+        previousState?.latestWeightDeltaStyledText
+    } else {
+        latestWeightDeltaLabel?.let(::styleWeightDelta)
+    }
+
     return CalendarUiState(
         displayedMonth = month,
         today = today,
         babyProfile = babyProfile,
         calendarSubtitle = BabyTitleFormatter.formatCalendarTitle(babyProfile),
+        monthYearLabel = monthYearLabel,
         cells = cells,
         monthTotalFeedings = records.sumOf { it.feedingSlots.size },
         monthTotalSupplementMl = records.sumOf { it.supplementMl },
@@ -407,7 +518,11 @@ internal fun buildCalendarUiState(
         monthTotalStool = records.sumOf { it.stoolCount },
         loggedDaysCount = records.count { it.hasAnyLoggedData },
         latestDisplayWeight = latestWeightInMonth,
+        latestWeightSubtitle = latestWeightSubtitle,
+        latestWeightStyledText = latestWeightStyledText,
         latestWeightDelta = latestWeightDelta,
+        latestWeightDeltaLabel = latestWeightDeltaLabel,
+        latestWeightDeltaStyledText = latestWeightDeltaStyledText,
         monthNotes = collectSummaryNotesFromRecords(records),
         isSelectionMode = isSelectionMode,
         selectedDates = selectedDates,

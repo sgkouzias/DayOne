@@ -24,7 +24,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -477,6 +479,137 @@ class CalendarDayOneTest {
                 assertEquals(YearMonth.of(2026, 12), vm.uiState.value.displayedMonth)
                 assertFalse(vm.uiState.value.showTodayAction)
                 assertEquals(fixedToday, vm.uiState.value.cells.single { it.isToday }.date)
+
+                collectJob.cancel()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `buildCalendarUiState reuses unchanged CalendarDayCell references when one day changes`() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 18)
+        val d10 = LocalDate.of(2026, 12, 10)
+        val d12 = LocalDate.of(2026, 12, 12)
+        val initialRecords = listOf(
+            DayRecord(
+                date = d10,
+                urineCount = 4,
+                stoolCount = 1,
+                feedingSlots = listOf(
+                    FeedingSlot(1L, d10, 60, FeedingType.BREAST),
+                    FeedingSlot(2L, d10, 240, FeedingType.MIXED, amountMl = 40),
+                ),
+            ),
+        )
+        val initialState = buildCalendarUiState(
+            month = month,
+            today = today,
+            records = initialRecords,
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+        )
+
+        val updatedRecords = initialRecords + DayRecord(
+            date = d12,
+            urineCount = 3,
+            stoolCount = 1,
+            feedingSlots = listOf(
+                FeedingSlot(3L, d12, 90, FeedingType.SUPPLEMENT, amountMl = 60),
+            ),
+        )
+        val updatedState = buildCalendarUiState(
+            month = month,
+            today = today,
+            records = updatedRecords,
+            priorWeight = null,
+            babyProfile = null,
+            resolveWeightCarryForward = resolveWeight,
+            previousState = initialState,
+        )
+
+        assertEquals(initialState.cells.size, updatedState.cells.size)
+        for (i in initialState.cells.indices) {
+            val prev = initialState.cells[i]
+            val next = updatedState.cells[i]
+            if (next.date == d12) {
+                assertNotSame(prev, next)
+                assertEquals(1, next.summary?.feedingCount)
+                assertEquals(60, next.summary?.supplementMl)
+                assertEquals("1 θηλ.", next.displayContent.styledFeedings?.text)
+                assertEquals("60ml", next.displayContent.styledSupplement?.text)
+            } else {
+                assertSame("Cell at index $i (date=${next.date}) should be reused", prev, next)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `CalendarViewModel caches unchanged cells on single-day update and keeps list identity without selection`() {
+        val testDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            runTest(testDispatcher) {
+                val fixedToday = LocalDate.of(2026, 12, 18)
+                val repo = FakeDayOneRepository()
+                val vm = CalendarViewModel(
+                    repository = repo,
+                    resolveWeightCarryForward = resolveWeight,
+                    todayProvider = { fixedToday },
+                )
+                val collectJob = backgroundScope.launch { vm.uiState.collect() }
+
+                val initialState = vm.uiState.value
+                val initialCells = initialState.cells
+
+                // Re-emitting equivalent profile/state with empty selection should preserve cell list identity
+                assertTrue(initialState.selectedDates.isEmpty())
+                assertFalse(initialState.isSelectionMode)
+
+                val changedDate = LocalDate.of(2026, 12, 18)
+                repo.addFeedingSlot(
+                    FeedingSlot(
+                        id = 0L,
+                        dayDate = changedDate,
+                        timeMinutesOfDay = 180,
+                        feedingType = FeedingType.MIXED,
+                        amountMl = 50,
+                    ),
+                )
+
+                val updatedState = vm.uiState.value
+                assertEquals(1, updatedState.monthTotalFeedings)
+                assertEquals(50, updatedState.monthTotalSupplementMl)
+                for (i in initialCells.indices) {
+                    val prev = initialCells[i]
+                    val next = updatedState.cells[i]
+                    if (next.date == changedDate) {
+                        assertNotSame(prev, next)
+                        assertEquals("50ml", next.displayContent.styledSupplement?.text)
+                    } else {
+                        assertSame("Unchanged cell ${next.date} should keep reference", prev, next)
+                    }
+                }
+
+                // Toggling selection on a single day should only copy that one cell
+                val cellsBeforeSelection = updatedState.cells
+                val selectedDate = LocalDate.of(2026, 12, 10)
+                vm.onStartSelectionWithDate(selectedDate)
+                val selectedState = vm.uiState.value
+                for (i in cellsBeforeSelection.indices) {
+                    val prev = cellsBeforeSelection[i]
+                    val next = selectedState.cells[i]
+                    if (next.date == selectedDate) {
+                        assertNotSame(prev, next)
+                        assertTrue(next.isSelected)
+                    } else {
+                        assertSame("Unselected cell ${next.date} should keep reference", prev, next)
+                    }
+                }
 
                 collectJob.cancel()
             }

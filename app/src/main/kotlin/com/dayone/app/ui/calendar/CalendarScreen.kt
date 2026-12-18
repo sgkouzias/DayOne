@@ -107,6 +107,7 @@ fun CalendarScreen(
     onOpenTimeSeries: (YearMonth) -> Unit,
     onOpenBabyProfile: () -> Unit,
     onOpenGoogleSheetsSync: () -> Unit,
+    isActive: Boolean = true,
 ) {
     var showSelectedSummaryDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -118,7 +119,7 @@ fun CalendarScreen(
         }
     }
 
-    BackHandler(enabled = uiState.isSelectionMode) {
+    BackHandler(enabled = isActive && uiState.isSelectionMode) {
         onClearSelection()
     }
 

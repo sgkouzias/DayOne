@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,13 +40,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -79,6 +80,30 @@ private val DayNumberBaseStyle = TextStyle(
     lineHeightStyle = CompactLineHeightStyle,
 )
 
+private val DayNumberBoldStyle = DayNumberBaseStyle.copy(fontWeight = FontWeight.Bold)
+private val DayNumberMediumStyle = DayNumberBaseStyle.copy(fontWeight = FontWeight.Medium)
+
+private val MetricLineBaseStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    lineHeight = 1.25.em,
+    fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+    lineHeightStyle = GreekLineHeightStyle,
+)
+
+private val MetricLineCompactStyle = MetricLineBaseStyle.copy(letterSpacing = (-0.2).sp)
+
+private val MetricLineAutoSize = TextAutoSize.StepBased(
+    minFontSize = 7.sp,
+    maxFontSize = 10.sp,
+    stepSize = 0.5.sp,
+)
+
+private val MetricLineKpiAutoSize = TextAutoSize.StepBased(
+    minFontSize = 5.5.sp,
+    maxFontSize = 9.sp,
+    stepSize = 0.5.sp,
+)
+
 private val DayOneBadgeTextStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.ExtraBold,
@@ -93,14 +118,32 @@ private val DayOneBadgeAutoSize = TextAutoSize.StepBased(
 )
 
 /**
- * Pre-formatted display strings for a single [CalendarDayGridCell].
+ * Pre-formatted and pre-styled display content for a single [CalendarDayGridCell].
  */
+@Immutable
 data class CalendarCellDisplayContent(
     val showDayOneBadge: Boolean = false,
     val feedingsLabel: String? = null,
     val supplementLabel: String? = null,
     val supplementPerFeedingLabel: String? = null,
     val weightLabel: String? = null,
+    val styledFeedings: AnnotatedString? = feedingsLabel?.let {
+        styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
+    },
+    val styledSupplement: AnnotatedString? = supplementLabel?.let {
+        styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
+    },
+    val styledSupplementPerFeeding: AnnotatedString? = supplementPerFeedingLabel?.let {
+        styleLeadingMetric(text = it, valueWeight = FontWeight.SemiBold, unitWeight = FontWeight.Normal)
+    },
+    val styledWeight: AnnotatedString? = weightLabel?.let {
+        styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
+    },
+    val visibleIndicatorCount: Int = (if (showDayOneBadge) 1 else 0) +
+        (if (feedingsLabel != null) 1 else 0) +
+        (if (supplementLabel != null) 1 else 0) +
+        (if (supplementPerFeedingLabel != null) 1 else 0) +
+        (if (weightLabel != null) 1 else 0),
 )
 
 internal fun buildCalendarCellDisplayContent(cell: CalendarDayCell): CalendarCellDisplayContent =
@@ -266,11 +309,7 @@ internal fun CalendarDayGridCell(
         unselectedDayNumberColor
     }
 
-    val visibleIndicatorCount = (if (displayContent.showDayOneBadge) 1 else 0) +
-        (if (displayContent.feedingsLabel != null) 1 else 0) +
-        (if (displayContent.supplementLabel != null) 1 else 0) +
-        (if (displayContent.supplementPerFeedingLabel != null) 1 else 0) +
-        (if (displayContent.weightLabel != null) 1 else 0)
+    val visibleIndicatorCount = displayContent.visibleIndicatorCount
     val isDenseCell = visibleIndicatorCount >= 5
 
     Box(
@@ -363,14 +402,10 @@ internal fun CalendarDayGridCell(
             )
         }
 
-        val dayNumberStyle = remember(cell.isSelected, cell.isToday, cell.isDayOne, hasData) {
-            DayNumberBaseStyle.copy(
-                fontWeight = if (cell.isSelected || cell.isToday || cell.isDayOne || hasData) {
-                    FontWeight.Bold
-                } else {
-                    FontWeight.Medium
-                },
-            )
+        val dayNumberStyle = if (cell.isSelected || cell.isToday || cell.isDayOne || hasData) {
+            DayNumberBoldStyle
+        } else {
+            DayNumberMediumStyle
         }
 
         Column(
@@ -393,10 +428,16 @@ internal fun CalendarDayGridCell(
             Box(
                 modifier = Modifier
                     .size(22.dp)
-                    .graphicsLayer {
-                        scaleX = effectiveDayCircleScale
-                        scaleY = effectiveDayCircleScale
-                    }
+                    .then(
+                        if (cell.isToday || isSelectionMode || cell.isSelected) {
+                            Modifier.graphicsLayer {
+                                scaleX = effectiveDayCircleScale
+                                scaleY = effectiveDayCircleScale
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clip(CircleShape)
                     .background(effectiveDayCircleBg)
                     .then(
@@ -467,48 +508,39 @@ internal fun CalendarDayGridCell(
                         }
                     }
 
-                    displayContent.feedingsLabel?.let { feedingsLabel ->
+                    displayContent.styledFeedings?.let { styledFeedings ->
                         CalendarMetricLine(
-                            text = feedingsLabel,
+                            styledText = styledFeedings,
                             color = MaterialTheme.colorScheme.onSurface,
-                            valueWeight = FontWeight.Bold,
-                            unitWeight = FontWeight.Normal,
-                            minFontSize = 7.sp,
-                            maxFontSize = 10.sp,
+                            style = MetricLineBaseStyle,
+                            autoSize = MetricLineAutoSize,
                         )
                     }
 
-                    displayContent.supplementLabel?.let { supplementLabel ->
+                    displayContent.styledSupplement?.let { styledSupplement ->
                         CalendarMetricLine(
-                            text = supplementLabel,
+                            styledText = styledSupplement,
                             color = MaterialTheme.dayOneColors.supplement,
-                            valueWeight = FontWeight.Bold,
-                            unitWeight = FontWeight.Normal,
-                            minFontSize = 7.sp,
-                            maxFontSize = 10.sp,
+                            style = MetricLineBaseStyle,
+                            autoSize = MetricLineAutoSize,
                         )
                     }
 
-                    displayContent.supplementPerFeedingLabel?.let { kpiLabel ->
+                    displayContent.styledSupplementPerFeeding?.let { styledKpi ->
                         CalendarMetricLine(
-                            text = kpiLabel,
+                            styledText = styledKpi,
                             color = MaterialTheme.dayOneColors.supplementPerFeeding,
-                            valueWeight = FontWeight.SemiBold,
-                            unitWeight = FontWeight.Normal,
-                            minFontSize = 5.5.sp,
-                            maxFontSize = 9.sp,
-                            letterSpacing = (-0.2).sp,
+                            style = MetricLineCompactStyle,
+                            autoSize = MetricLineKpiAutoSize,
                         )
                     }
 
-                    displayContent.weightLabel?.let { weightLabel ->
+                    displayContent.styledWeight?.let { styledWeight ->
                         CalendarMetricLine(
-                            text = weightLabel,
+                            styledText = styledWeight,
                             color = MaterialTheme.dayOneColors.weight,
-                            valueWeight = FontWeight.Bold,
-                            unitWeight = FontWeight.Normal,
-                            minFontSize = 7.sp,
-                            maxFontSize = 10.sp,
+                            style = MetricLineBaseStyle,
+                            autoSize = MetricLineAutoSize,
                         )
                     }
                 }
@@ -519,41 +551,15 @@ internal fun CalendarDayGridCell(
 
 @Composable
 private fun CalendarMetricLine(
-    text: String,
+    styledText: AnnotatedString,
     color: Color,
-    valueWeight: FontWeight,
-    minFontSize: TextUnit,
-    maxFontSize: TextUnit,
+    style: TextStyle,
+    autoSize: TextAutoSize,
     modifier: Modifier = Modifier,
-    unitWeight: FontWeight = FontWeight.Normal,
-    letterSpacing: TextUnit = TextUnit.Unspecified,
 ) {
-    val styledText = remember(text, valueWeight, unitWeight) {
-        styleLeadingMetric(
-            text = text,
-            valueWeight = valueWeight,
-            unitWeight = unitWeight,
-        )
-    }
-    val textStyle = remember(letterSpacing) {
-        TextStyle(
-            fontFamily = FontFamily.SansSerif,
-            lineHeight = 1.25.em,
-            letterSpacing = letterSpacing,
-            fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
-            lineHeightStyle = GreekLineHeightStyle,
-        )
-    }
-    val autoSize = remember(minFontSize, maxFontSize) {
-        TextAutoSize.StepBased(
-            minFontSize = minFontSize,
-            maxFontSize = maxFontSize,
-            stepSize = 0.5.sp,
-        )
-    }
     Text(
         text = styledText,
-        style = textStyle,
+        style = style,
         color = color,
         textAlign = TextAlign.Center,
         maxLines = 1,

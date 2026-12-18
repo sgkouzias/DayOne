@@ -35,10 +35,7 @@ import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.styleLeadingMetric
-import com.dayone.app.ui.theme.styleWeightDelta
-import com.dayone.app.ui.theme.styleWeightGramsAndKg
 import com.dayone.app.ui.theme.tabularNumbers
-import com.dayone.app.ui.util.GreekFormatters
 
 /**
  * Displays monthly feedings, supplement, logged-day, and latest-weight cards plus a share trigger
@@ -59,16 +56,13 @@ internal fun MonthlySummaryCard(
                 .dayOneAnimateContentSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val monthYearLabel = remember(uiState.displayedMonth) {
-                GreekFormatters.formatMonthYear(uiState.displayedMonth)
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AutoSizeSingleLineText(
-                    text = "Σύνοψη μήνα ($monthYearLabel)",
+                    text = "Σύνοψη μήνα (${uiState.monthYearLabel})",
                     style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurface,
                     minFontSize = 12.sp,
@@ -134,42 +128,37 @@ internal fun MonthlySummaryCard(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            AutoSizeSingleLineText(
-                                text = if (latestWeight.isActual) {
-                                    "Τελευταία ζύγιση (${GreekFormatters.formatShortDate(latestWeight.measuredOnDate)})"
-                                } else {
-                                    "Από προηγούμενη ζύγιση (${GreekFormatters.formatShortDate(latestWeight.measuredOnDate)})"
-                                },
-                                style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
-                                    fontWeight = FontWeight.Normal,
-                                    lineHeight = 1.35.em,
-                                    letterSpacing = (-0.1).sp,
-                                ),
-                                color = MaterialTheme.dayOneColors.onWeightContainer.copy(alpha = 0.85f),
-                                minFontSize = 10.sp,
-                                maxFontSize = 12.sp,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            val styledWeightText = remember(latestWeight.grams) {
-                                styleWeightGramsAndKg(
-                                    GreekFormatters.formatWeightGramsAndKg(latestWeight.grams),
+                            uiState.latestWeightSubtitle?.let { weightSubtitle ->
+                                AutoSizeSingleLineText(
+                                    text = weightSubtitle,
+                                    style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
+                                        fontWeight = FontWeight.Normal,
+                                        lineHeight = 1.35.em,
+                                        letterSpacing = (-0.1).sp,
+                                    ),
+                                    color = MaterialTheme.dayOneColors.onWeightContainer.copy(alpha = 0.85f),
+                                    minFontSize = 10.sp,
+                                    maxFontSize = 12.sp,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
-                            AutoSizeSingleLineText(
-                                text = styledWeightText,
-                                style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                                    lineHeight = 1.35.em,
-                                ),
-                                color = MaterialTheme.dayOneColors.onWeightContainer,
-                                minFontSize = 13.sp,
-                                maxFontSize = 16.sp,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            uiState.latestWeightStyledText?.let { styledWeightText ->
+                                AutoSizeSingleLineText(
+                                    text = styledWeightText,
+                                    style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
+                                        lineHeight = 1.35.em,
+                                    ),
+                                    color = MaterialTheme.dayOneColors.onWeightContainer,
+                                    minFontSize = 13.sp,
+                                    maxFontSize = 16.sp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
 
                         val latestDelta = uiState.latestWeightDelta
-                        val latestDeltaLabel = uiState.latestWeightDeltaLabel
-                        if (latestDelta != null && latestDeltaLabel != null) {
+                        val styledDeltaText = uiState.latestWeightDeltaStyledText
+                        if (latestDelta != null && styledDeltaText != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -181,9 +170,6 @@ internal fun MonthlySummaryCard(
                                     tint = MaterialTheme.dayOneColors.onWeightContainer,
                                     modifier = Modifier.size(14.dp),
                                 )
-                                val styledDeltaText = remember(latestDeltaLabel) {
-                                    styleWeightDelta(latestDeltaLabel)
-                                }
                                 AutoSizeSingleLineText(
                                     text = styledDeltaText,
                                     style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
@@ -205,7 +191,7 @@ internal fun MonthlySummaryCard(
     if (showPeriodShareDialog) {
         SummaryShareDialog(
             title = "Σύνοψη μήνα",
-            shareSubject = "DayOne • ${GreekFormatters.formatMonthYear(uiState.displayedMonth)}",
+            shareSubject = "DayOne • ${uiState.monthYearLabel}",
             summaryText = uiState.periodShareSummaryText,
             boldLineCount = 2,
             singleLineIndices = setOf(1),
