@@ -37,6 +37,7 @@ data class PeriodShareSummaryInput(
 
 data class SelectedDatesShareSummaryInput(
     val babyName: String?,
+    val babyGender: BabyGender? = null,
     val summary: SelectedDatesSummary,
 )
 
@@ -45,20 +46,17 @@ data class SelectedDatesShareSummaryInput(
  */
 object SummaryShareFormatter {
 
-    internal const val DAILY_SUMMARY_DIVIDER = "────────────────────"
+    internal const val SUMMARY_DIVIDER = "────────────────────"
 
     fun formatDaySummary(input: DayShareSummaryInput): String {
         val lines = mutableListOf<String>()
-        val cleanName = normalizeWhitespace(input.babyName)
-        val rawTitle = if (cleanName != null) {
-            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, input.babyGender)
-            "Σύνοψη ημέρας $genitiveName"
-        } else {
-            "Σύνοψη ημέρας"
-        }
-        lines += rawTitle.toGreekUppercase()
+        lines += formatSummaryHeaderTitle(
+            prefix = "Σύνοψη ημέρας",
+            babyName = input.babyName,
+            babyGender = input.babyGender,
+        )
         lines += "Ημερομηνία: ${DATE_NUMERIC_FORMATTER.format(input.date)}"
-        lines += DAILY_SUMMARY_DIVIDER
+        lines += SUMMARY_DIVIDER
 
         val breastMilkSuffix = if (input.hasBreastMilk) " (με μητρικό γάλα)" else ""
         lines += "• Θηλασμοί: ${input.feedingCount}$breastMilkSuffix"
@@ -164,8 +162,11 @@ object SummaryShareFormatter {
     fun formatSelectedDatesSummary(input: SelectedDatesShareSummaryInput): String {
         val summary = input.summary
         val lines = mutableListOf<String>()
-        lines += "DayOne • Σύνοψη επιλεγμένων ημερών"
-        normalizeWhitespace(input.babyName)?.let { lines += "Νεογνό: $it" }
+        lines += formatSummaryHeaderTitle(
+            prefix = "Σύνοψη επιλεγμένων ημερών",
+            babyName = input.babyName,
+            babyGender = input.babyGender,
+        )
 
         val datesLabel = formatSelectedDatesLabel(summary.selectedDates)
         val selectedUnit = if (summary.selectedDaysCount == 1) "ημέρα" else "ημέρες"
@@ -179,7 +180,7 @@ object SummaryShareFormatter {
                 " (${summary.selectedDaysCount} $selectedUnit • ${summary.loggedDaysCount} με καταγραφή)"
         }
         lines += "Ημερομηνίες: $datesLabel$daysSuffix"
-        lines += ""
+        lines += SUMMARY_DIVIDER
 
         lines += "• Θηλασμοί: ${summary.totalFeedings}"
         lines += formatSupplementLine(summary.totalSupplementMl, summary.supplementPerFeedingMl)
@@ -194,6 +195,21 @@ object SummaryShareFormatter {
         appendNotesSection(lines, summary.notes, includeDate = true)
 
         return lines.joinToString("\n")
+    }
+
+    private fun formatSummaryHeaderTitle(
+        prefix: String,
+        babyName: String?,
+        babyGender: BabyGender?,
+    ): String {
+        val cleanName = normalizeWhitespace(babyName)
+        val rawTitle = if (cleanName != null) {
+            val genitiveName = BabyTitleFormatter.inflectGreekNameToGenitive(cleanName, babyGender)
+            "$prefix $genitiveName"
+        } else {
+            prefix
+        }
+        return rawTitle.toGreekUppercase()
     }
 
     private fun formatSupplementLine(totalSupplementMl: Int, kpi: Float?): String =

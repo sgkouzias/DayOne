@@ -1,5 +1,6 @@
 package com.dayone.app
 
+import androidx.compose.ui.text.font.FontWeight
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
 import com.dayone.app.domain.formatter.SummaryShareFormatter
 import com.dayone.app.domain.model.BabyGender
@@ -12,6 +13,7 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.ui.calendar.CalendarViewModel
+import com.dayone.app.ui.components.buildStyledSummaryText
 import com.dayone.app.ui.timeseries.formatPointValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -118,13 +120,18 @@ class SelectedDatesSummaryTest {
         val formatted = SummaryShareFormatter.formatSelectedDatesSummary(
             SelectedDatesShareSummaryInput(
                 babyName = "Μαρία",
+                babyGender = BabyGender.GIRL,
                 summary = summary,
             ),
         )
 
-        assertTrue(formatted.contains("DayOne • Σύνοψη επιλεγμένων ημερών"))
-        assertTrue(formatted.contains("Νεογνό: Μαρία"))
-        assertTrue(formatted.contains("Ημερομηνίες: 10/12 – 12/12/2026 (3 ημέρες)"))
+        val lines = formatted.lines()
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΜΑΡΙΑΣ", lines[0])
+        assertEquals("Ημερομηνίες: 10/12 – 12/12/2026 (3 ημέρες)", lines[1])
+        assertEquals("────────────────────", lines[2])
+        assertTrue(lines[3].startsWith("• Θηλασμοί:"))
+        assertFalse(formatted.contains("DayOne • Σύνοψη επιλεγμένων ημερών"))
+        assertFalse(formatted.contains("Νεογνό:"))
         assertTrue(formatted.contains("• Θηλασμοί: 20"))
         assertTrue(formatted.contains("• Συμπλήρωμα: 360 ml (18 ml/θηλ.)"))
         assertTrue(formatted.contains("• Πάνες: Ούρηση 18 • Κένωση 7"))
@@ -170,8 +177,11 @@ class SelectedDatesSummaryTest {
         val text = SummaryShareFormatter.formatSelectedDatesSummary(
             SelectedDatesShareSummaryInput(babyName = null, summary = summary),
         )
+        val lines = text.lines()
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ", lines[0])
+        assertEquals("Ημερομηνίες: 02/12, 05/12, 10/12 (2026) (3 ημέρες)", lines[1])
+        assertEquals("────────────────────", lines[2])
         assertFalse(text.contains("Νεογνό:"))
-        assertTrue(text.contains("Ημερομηνίες: 02/12, 05/12, 10/12 (2026) (3 ημέρες)"))
         assertTrue(text.contains("• Θηλασμοί: 20"))
         assertTrue(text.contains("• Συμπλήρωμα: 400 ml (20 ml/θηλ.)"))
     }
@@ -234,6 +244,8 @@ class SelectedDatesSummaryTest {
         val text = SummaryShareFormatter.formatSelectedDatesSummary(
             SelectedDatesShareSummaryInput(babyName = "Νίκος", summary = summaryFromSpanActual),
         )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΝΙΚΟΥ", text.lines()[0])
+        assertEquals("────────────────────", text.lines()[2])
         assertTrue(text.contains("από προηγούμενη ζύγιση (04/12/2026)"))
         assertFalse(text.contains("πραγματική ζύγιση"))
 
@@ -418,6 +430,10 @@ class SelectedDatesSummaryTest {
             val crossMonthSummaryText = vm.uiState.value.selectedDatesShareSummaryText
             assertNotNull(crossMonthSummaryText)
             crossMonthSummaryText!!
+            val crossMonthLines = crossMonthSummaryText.lines()
+            assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΜΑΡΙΑΣ", crossMonthLines[0])
+            assertTrue(crossMonthLines[1].startsWith("Ημερομηνίες: "))
+            assertEquals("────────────────────", crossMonthLines[2])
             assertTrue(crossMonthSummaryText.indexOf("Σημειώσεις:") > crossMonthSummaryText.indexOf("• Βάρος:"))
             assertTrue(crossMonthSummaryText.contains("Σημείωση προηγούμενου μήνα"))
             assertTrue(crossMonthSummaryText.contains("Σημείωση τρέχοντος μήνα"))
@@ -600,5 +616,144 @@ class SelectedDatesSummaryTest {
         assertEquals("5 ουρήσεις", formatPointValue(TimeSeriesMetric.URINE_COUNT, 5f))
         assertEquals("Χωρίς καταχώρηση", formatPointValue(TimeSeriesMetric.WEIGHT, null))
         assertTrue(formatPointValue(TimeSeriesMetric.WEIGHT, 3450f).contains("3.450 g"))
+    }
+
+    @Test
+    fun `formatSelectedDatesSummary formats uppercase genitive header and divider across name and gender variants`() {
+        val d9 = LocalDate.of(2026, 12, 9)
+        val d10 = LocalDate.of(2026, 12, 10)
+        val d11 = LocalDate.of(2026, 12, 11)
+        val d12 = LocalDate.of(2026, 12, 12)
+        val selected = setOf(d9, d10, d11, d12)
+        val summary = buildSummary(
+            selectedDates = selected,
+            records = listOf(
+                sampleDayRecord(d9, feedingCount = 5, supplementMl = 60, urineCount = 4, stoolCount = 1),
+                sampleDayRecord(d10, feedingCount = 6, supplementMl = 80, urineCount = 5, stoolCount = 2),
+                sampleDayRecord(d11, feedingCount = 5, supplementMl = 40, urineCount = 4, stoolCount = 1),
+                sampleDayRecord(d12, feedingCount = 4, supplementMl = 20, urineCount = 5, stoolCount = 2),
+            ),
+            priorActualWeightBeforeRange = null,
+        )!!
+
+        val girlWithGender = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = BabyGender.GIRL,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΙΩΑΝΝΑΣ", girlWithGender.lines()[0])
+        assertEquals("Ημερομηνίες: 09/12 – 12/12/2026 (4 ημέρες)", girlWithGender.lines()[1])
+        assertEquals("────────────────────", girlWithGender.lines()[2])
+
+        val girlWithoutGender = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = null,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΙΩΑΝΝΑΣ", girlWithoutGender.lines()[0])
+        assertEquals("Ημερομηνίες: 09/12 – 12/12/2026 (4 ημέρες)", girlWithoutGender.lines()[1])
+        assertEquals("────────────────────", girlWithoutGender.lines()[2])
+
+        val boyWithGender = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "Γιάννης",
+                babyGender = BabyGender.BOY,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΓΙΑΝΝΗ", boyWithGender.lines()[0])
+
+        val blankName = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "   ",
+                babyGender = BabyGender.GIRL,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ", blankName.lines()[0])
+        assertEquals("Ημερομηνίες: 09/12 – 12/12/2026 (4 ημέρες)", blankName.lines()[1])
+        assertEquals("────────────────────", blankName.lines()[2])
+
+        val nullName = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = null,
+                babyGender = null,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ", nullName.lines()[0])
+
+        val accentedInitial = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "Άννα",
+                babyGender = BabyGender.GIRL,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΑΝΝΑΣ", accentedInitial.lines()[0])
+
+        val withDialytikaAndTonos = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "Μαΐα",
+                babyGender = BabyGender.GIRL,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΜΑΪΑΣ", withDialytikaAndTonos.lines()[0])
+
+        val foreignFallback = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "Emma",
+                babyGender = BabyGender.GIRL,
+                summary = summary,
+            ),
+        )
+        assertEquals("ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ EMMA", foreignFallback.lines()[0])
+    }
+
+    @Test
+    fun `buildStyledSummaryText bolds first two lines of selected dates summary while preserving plain text`() {
+        val d9 = LocalDate.of(2026, 12, 9)
+        val d10 = LocalDate.of(2026, 12, 10)
+        val d11 = LocalDate.of(2026, 12, 11)
+        val d12 = LocalDate.of(2026, 12, 12)
+        val summary = buildSummary(
+            selectedDates = setOf(d9, d10, d11, d12),
+            records = listOf(
+                sampleDayRecord(d9, feedingCount = 4, supplementMl = 0, urineCount = 4, stoolCount = 1),
+                sampleDayRecord(d10, feedingCount = 5, supplementMl = 0, urineCount = 5, stoolCount = 1),
+                sampleDayRecord(d11, feedingCount = 5, supplementMl = 0, urineCount = 4, stoolCount = 2),
+                sampleDayRecord(d12, feedingCount = 6, supplementMl = 0, urineCount = 5, stoolCount = 1),
+            ),
+            priorActualWeightBeforeRange = null,
+        )!!
+
+        val summaryText = SummaryShareFormatter.formatSelectedDatesSummary(
+            SelectedDatesShareSummaryInput(
+                babyName = "Ιωάννα",
+                babyGender = BabyGender.GIRL,
+                summary = summary,
+            ),
+        )
+
+        val styled = buildStyledSummaryText(summaryText, boldLineCount = 2)
+        assertEquals(summaryText, styled.text)
+        assertEquals(2, styled.spanStyles.size)
+
+        val boldSpans = styled.spanStyles.map {
+            it.item.fontWeight to styled.text.substring(it.start, it.end)
+        }
+        assertEquals(
+            listOf(
+                FontWeight.Bold to "ΣΥΝΟΨΗ ΕΠΙΛΕΓΜΕΝΩΝ ΗΜΕΡΩΝ ΙΩΑΝΝΑΣ",
+                FontWeight.Bold to "Ημερομηνίες: 09/12 – 12/12/2026 (4 ημέρες)",
+            ),
+            boldSpans,
+        )
+        assertEquals("────────────────────", styled.text.lines()[2])
     }
 }

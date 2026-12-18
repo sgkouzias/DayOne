@@ -84,6 +84,7 @@ data class CalendarUiState(
             SummaryShareFormatter.formatSelectedDatesSummary(
                 SelectedDatesShareSummaryInput(
                     babyName = babyProfile?.name,
+                    babyGender = babyProfile?.gender,
                     summary = summary,
                 ),
             )

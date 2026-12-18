@@ -193,6 +193,7 @@ fun CalendarScreen(
             title = "Σύνοψη επιλεγμένων",
             shareSubject = "DayOne • ${uiState.selectedDatesLabel}",
             summaryText = selectedSummaryText,
+            boldLineCount = 2,
             onDismiss = { showSelectedSummaryDialog = false },
         )
     }
