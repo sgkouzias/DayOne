@@ -99,6 +99,7 @@ fun DayEntryScreen(
         topBar = {
             DayEntryTopBar(
                 date = uiState.date,
+                hasUnsavedChanges = uiState.hasUnsavedChanges,
                 onBack = onBack,
                 onSelectDate = onSelectDate,
                 onOpenSummary = { showShareDialog = true },
@@ -193,6 +194,7 @@ fun DayEntryScreen(
 @Composable
 private fun DayEntryTopBar(
     date: LocalDate,
+    hasUnsavedChanges: Boolean,
     onBack: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     onOpenSummary: () -> Unit,
@@ -304,6 +306,7 @@ private fun DayEntryTopBar(
             DayOneConfirmIconButton(
                 onClick = onSaveRecord,
                 contentDescription = "Αποθήκευση",
+                hasUnsavedChanges = hasUnsavedChanges,
                 iconSize = 20.dp,
                 shape = CircleShape,
                 modifier = Modifier

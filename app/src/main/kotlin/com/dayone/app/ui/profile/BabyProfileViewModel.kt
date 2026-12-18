@@ -27,6 +27,7 @@ data class BabyProfileUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val isProcessingPhoto: Boolean = false,
+    val hasUnsavedChanges: Boolean = false,
     val validationError: String? = null,
 ) {
     val previewTitle: String
@@ -44,40 +45,78 @@ class BabyProfileViewModel(
     )
     val uiState: StateFlow<BabyProfileUiState> = _uiState.asStateFlow()
 
+    private data class ProfileSnapshot(
+        val normalizedName: String,
+        val gender: BabyGender?,
+        val birthDate: LocalDate?,
+        val photoPath: String?,
+        val recordAlertsEnabled: Boolean,
+    )
+
     private var persistedPhotoPath: String? = null
+    private var persistedSnapshot: ProfileSnapshot? = null
+    private var hasCompletedOnboardingSave: Boolean = !isOnboarding
     private val temporaryImportedPaths = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
             val existing = repository.getBabyProfile()
-            persistedPhotoPath = existing?.photoPath
+            val normalizedName = normalizeWhitespace(existing?.name.orEmpty()).orEmpty()
+            val cleanPhotoPath = existing?.photoPath?.takeIf { it.isNotBlank() }
+            val alertsEnabled = existing?.recordAlertsEnabled ?: true
+            persistedPhotoPath = cleanPhotoPath
+            persistedSnapshot = ProfileSnapshot(
+                normalizedName = normalizedName,
+                gender = existing?.gender,
+                birthDate = existing?.birthDate,
+                photoPath = cleanPhotoPath,
+                recordAlertsEnabled = alertsEnabled,
+            )
             _uiState.update { current ->
-                current.copy(
+                val updated = current.copy(
                     nameInput = existing?.name.orEmpty(),
                     selectedGender = existing?.gender,
                     birthDate = existing?.birthDate,
-                    photoPath = existing?.photoPath,
-                    recordAlertsEnabled = existing?.recordAlertsEnabled ?: true,
+                    photoPath = cleanPhotoPath,
+                    recordAlertsEnabled = alertsEnabled,
                     isLoading = false,
                 )
+                updated.copy(hasUnsavedChanges = computeHasUnsavedChanges(updated))
             }
         }
     }
 
+    private fun computeHasUnsavedChanges(state: BabyProfileUiState): Boolean {
+        if (!hasCompletedOnboardingSave) return true
+        val snapshot = persistedSnapshot ?: return true
+        return normalizeWhitespace(state.nameInput).orEmpty() != snapshot.normalizedName ||
+            state.selectedGender != snapshot.gender ||
+            state.birthDate != snapshot.birthDate ||
+            state.photoPath?.takeIf { it.isNotBlank() } != snapshot.photoPath ||
+            state.recordAlertsEnabled != snapshot.recordAlertsEnabled
+    }
+
+    private fun updateProfileDraft(transform: (BabyProfileUiState) -> BabyProfileUiState) {
+        _uiState.update { current ->
+            val updated = transform(current)
+            updated.copy(hasUnsavedChanges = computeHasUnsavedChanges(updated))
+        }
+    }
+
     fun onNameChange(value: String) {
-        _uiState.update { it.copy(nameInput = value, validationError = null) }
+        updateProfileDraft { it.copy(nameInput = value, validationError = null) }
     }
 
     fun onGenderSelect(gender: BabyGender) {
-        _uiState.update { it.copy(selectedGender = gender, validationError = null) }
+        updateProfileDraft { it.copy(selectedGender = gender, validationError = null) }
     }
 
     fun onBirthDateSelect(date: LocalDate) {
-        _uiState.update { it.copy(birthDate = date, validationError = null) }
+        updateProfileDraft { it.copy(birthDate = date, validationError = null) }
     }
 
     fun onClearBirthDate() {
-        _uiState.update { it.copy(birthDate = null, validationError = null) }
+        updateProfileDraft { it.copy(birthDate = null, validationError = null) }
     }
 
     fun onPhotoPicked(uriString: String) {
@@ -89,7 +128,7 @@ class BabyProfileViewModel(
             result.fold(
                 onSuccess = { importedPath ->
                     temporaryImportedPaths.add(importedPath)
-                    _uiState.update {
+                    updateProfileDraft {
                         it.copy(
                             photoPath = importedPath,
                             isProcessingPhoto = false,
@@ -110,12 +149,13 @@ class BabyProfileViewModel(
     }
 
     fun onRemovePhoto() {
-        _uiState.update { it.copy(photoPath = null, validationError = null) }
+        updateProfileDraft { it.copy(photoPath = null, validationError = null) }
     }
 
     fun onToggleRecordAlerts(enabled: Boolean) {
-        _uiState.update { it.copy(recordAlertsEnabled = enabled) }
         if (!_uiState.value.isOnboarding) {
+            persistedSnapshot = persistedSnapshot?.copy(recordAlertsEnabled = enabled)
+            updateProfileDraft { it.copy(recordAlertsEnabled = enabled) }
             viewModelScope.launch {
                 val existing = repository.getBabyProfile()
                 val updated = (existing ?: BabyProfile(isOnboardingCompleted = true)).copy(
@@ -123,6 +163,8 @@ class BabyProfileViewModel(
                 )
                 repository.saveBabyProfile(updated)
             }
+        } else {
+            updateProfileDraft { it.copy(recordAlertsEnabled = enabled) }
         }
     }
 
@@ -170,8 +212,16 @@ class BabyProfileViewModel(
             )
             photoStore.cleanupUnusedPhotos(savedPhotoPath)
             persistedPhotoPath = savedPhotoPath
+            persistedSnapshot = ProfileSnapshot(
+                normalizedName = trimmedName,
+                gender = current.selectedGender,
+                birthDate = current.birthDate,
+                photoPath = savedPhotoPath,
+                recordAlertsEnabled = current.recordAlertsEnabled,
+            )
+            hasCompletedOnboardingSave = true
             temporaryImportedPaths.clear()
-            _uiState.update { it.copy(isSaving = false) }
+            updateProfileDraft { it.copy(isSaving = false) }
             onSaved()
         }
     }

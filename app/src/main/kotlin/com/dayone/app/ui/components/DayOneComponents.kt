@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -51,6 +52,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -173,14 +176,16 @@ fun CompactIconButton(
 }
 
 /**
- * Primary warm-accented check action button with tactile press motion and confirm haptic feedback.
+ * Primary check action button with warm-amber emphasis for unsaved changes, calm sage confirmation
+ * once saved, invariant layout bounds, tactile press motion, and confirm haptic feedback.
  */
 @Composable
 fun DayOneConfirmIconButton(
     onClick: () -> Unit,
-    contentDescription: String,
+    contentDescription: String = "Αποθήκευση",
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    hasUnsavedChanges: Boolean = true,
     iconSize: Dp = 22.dp,
     shape: Shape = RoundedCornerShape(14.dp),
 ) {
@@ -193,46 +198,68 @@ fun DayOneConfirmIconButton(
         label = "confirm_icon_btn_scale",
     )
     val containerColor by animateColorAsState(
-        targetValue = if (enabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+        targetValue = when {
+            !enabled && hasUnsavedChanges -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+            !enabled -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.50f)
+            hasUnsavedChanges -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.tertiaryContainer
         },
         animationSpec = DayOneMotion.fastTween(),
         label = "confirm_icon_btn_bg",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (enabled) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f)
+        targetValue = when {
+            !enabled && hasUnsavedChanges -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f)
+            !enabled -> MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.50f)
+            hasUnsavedChanges -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onTertiaryContainer
         },
         animationSpec = DayOneMotion.fastTween(),
         label = "confirm_icon_btn_fg",
     )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            hasUnsavedChanges -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+            else -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+        },
+        animationSpec = DayOneMotion.fastTween(),
+        label = "confirm_icon_btn_border",
+    )
+    val shadowElevation by animateDpAsState(
+        targetValue = if (enabled && hasUnsavedChanges) 2.dp else 0.dp,
+        animationSpec = DayOneMotion.fastTween(),
+        label = "confirm_icon_btn_elevation",
+    )
+    val stateLabel = if (hasUnsavedChanges) "Μη αποθηκευμένες αλλαγές" else "Αποθηκευμένο"
 
-    // Use non-clickable Surface + clickable modifier so compact sizes avoid forced 48dp M3 expansion.
+    // Use non-clickable Surface + inner clickable Box so compact sizes avoid forced 48dp M3 expansion
+    // and Surface shadowElevation is not clipped by an outer clip modifier.
     Surface(
         shape = shape,
         color = containerColor,
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = {
-                    haptic.performConfirm()
-                    onClick()
-                },
-            ),
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = shadowElevation,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .semantics { stateDescription = stateLabel }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = {
+                        haptic.performConfirm()
+                        onClick()
+                    },
+                ),
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = contentDescription,

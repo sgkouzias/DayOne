@@ -324,8 +324,9 @@ fun BabyProfileScreen(
 
                 DayOneConfirmIconButton(
                     onClick = onSave,
-                    contentDescription = if (uiState.isOnboarding) "Αποθήκευση & Συνέχεια" else "Αποθήκευση αλλαγών",
+                    contentDescription = if (uiState.isOnboarding) "Αποθήκευση & Συνέχεια" else "Αποθήκευση",
                     enabled = !uiState.isSaving && !uiState.isProcessingPhoto,
+                    hasUnsavedChanges = uiState.hasUnsavedChanges,
                     iconSize = 26.dp,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier

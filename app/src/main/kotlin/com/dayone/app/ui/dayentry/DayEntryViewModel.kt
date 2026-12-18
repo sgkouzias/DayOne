@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class DayEntryUiState(
@@ -50,6 +51,7 @@ data class DayEntryUiState(
     val isActualWeightSavedToday: Boolean = false,
     val effectiveWeight: WeightDisplay? = null,
     val weightDelta: WeightDeltaSummary? = null,
+    val hasUnsavedChanges: Boolean = false,
     val validationMessage: String? = null,
     val saveFeedbackMessage: String? = null,
     val recordAlertLines: List<String> = emptyList(),
@@ -115,6 +117,7 @@ class DayEntryViewModel(
     val uiState: StateFlow<DayEntryUiState> = _uiState.asStateFlow()
 
     private var hasUnsavedWeightEdit = false
+    private var latestPersistedRecord: DayRecord? = null
     private val notifiedKeysByDate = mutableMapOf<LocalDate, MutableSet<String>>()
 
     private data class DayEntryObservedData(
@@ -157,6 +160,7 @@ class DayEntryViewModel(
                         birthActualWeight = observed.birthActualWeight,
                     )
 
+                    latestPersistedRecord = record
                     _uiState.update { prev ->
                         val dateChanged = prev.date != date
                         val nextWeightText = if (dateChanged || !hasUnsavedWeightEdit) {
@@ -165,7 +169,7 @@ class DayEntryViewModel(
                             prev.weightGramsText
                         }
 
-                        prev.copy(
+                        val next = prev.copy(
                             date = date,
                             babyName = observed.babyName,
                             feedingSlots = record?.feedingSlots ?: emptyList(),
@@ -177,6 +181,9 @@ class DayEntryViewModel(
                             effectiveWeight = resolvedWeight,
                             weightDelta = weightDelta,
                         )
+                        next.copy(
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(next, record),
+                        )
                     }
                 }
         }
@@ -184,9 +191,11 @@ class DayEntryViewModel(
 
     fun onSelectDate(newDate: LocalDate) {
         hasUnsavedWeightEdit = false
+        latestPersistedRecord = null
         _uiState.update {
             it.copy(
                 date = newDate,
+                hasUnsavedChanges = false,
                 validationMessage = null,
                 saveFeedbackMessage = null,
                 recordAlertLines = emptyList(),
@@ -201,9 +210,23 @@ class DayEntryViewModel(
         viewModelScope.launch {
             val state = _uiState.value
             val record = buildRecordFromState(state.copy(hasBreastMilk = enabled))
-            if (record != null) {
-                saveDayRecord(record)
-                _uiState.update { it.copy(hasBreastMilk = enabled, validationMessage = null) }
+            if (record != null && saveDayRecord(record) is SaveRecordResult.Success) {
+                hasUnsavedWeightEdit = false
+                val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
+                latestPersistedRecord = saved
+                _uiState.update { current ->
+                    val updated = current.copy(hasBreastMilk = enabled, validationMessage = null)
+                    updated.copy(
+                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+                    )
+                }
+            } else {
+                _uiState.update { current ->
+                    val updated = current.copy(hasBreastMilk = enabled)
+                    updated.copy(
+                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+                    )
+                }
             }
         }
     }
@@ -244,14 +267,34 @@ class DayEntryViewModel(
             if (record != null) {
                 val previous = repository.observeDayRecord(state.date).first()
                 if (saveDayRecord(record) is SaveRecordResult.Success) {
-                    _uiState.update { updateState(it).copy(validationMessage = null) }
+                    hasUnsavedWeightEdit = false
+                    val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
+                    latestPersistedRecord = saved
+                    _uiState.update { current ->
+                        val updated = updateState(current).copy(validationMessage = null)
+                        updated.copy(
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+                        )
+                    }
                     evaluateAndEmitRecordAlerts(
-                        savedRecord = record.copy(isActualWeightMeasurement = record.weightGrams != null),
+                        savedRecord = saved,
                         previousRecordForDate = previous,
                     )
+                } else {
+                    _uiState.update { current ->
+                        val updated = updateState(current)
+                        updated.copy(
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+                        )
+                    }
                 }
             } else {
-                _uiState.update(updateState)
+                _uiState.update { current ->
+                    val updated = updateState(current)
+                    updated.copy(
+                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
+                    )
+                }
             }
         }
     }
@@ -259,11 +302,14 @@ class DayEntryViewModel(
     fun onWeightGramsChange(raw: String) {
         val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
         hasUnsavedWeightEdit = true
-        _uiState.update {
-            it.copy(
+        _uiState.update { current ->
+            val updated = current.copy(
                 weightGramsText = filtered,
                 validationMessage = null,
                 saveFeedbackMessage = null,
+            )
+            updated.copy(
+                hasUnsavedChanges = computeDayEntryHasUnsavedChanges(updated, latestPersistedRecord),
             )
         }
     }
@@ -281,14 +327,17 @@ class DayEntryViewModel(
                 isActualWeightMeasurement = false,
                 feedingSlots = state.feedingSlots,
             )
-            saveDayRecord(record)
-            _uiState.update {
-                it.copy(
-                    weightGramsText = "",
-                    isActualWeightSavedToday = false,
-                    validationMessage = null,
-                    saveFeedbackMessage = "Η σημερινή ζύγιση καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης ζύγισης.",
-                )
+            if (saveDayRecord(record) is SaveRecordResult.Success) {
+                latestPersistedRecord = record
+                _uiState.update {
+                    it.copy(
+                        weightGramsText = "",
+                        isActualWeightSavedToday = false,
+                        hasUnsavedChanges = false,
+                        validationMessage = null,
+                        saveFeedbackMessage = "Η σημερινή ζύγιση καθαρίστηκε. Εμφανίζεται η μεταφορά προηγούμενης ζύγισης.",
+                    )
+                }
             }
         }
     }
@@ -298,10 +347,11 @@ class DayEntryViewModel(
             val state = _uiState.value
             val record = buildRecordFromState(state)
             if (record == null) {
-                _uiState.update {
-                    it.copy(
+                _uiState.update { current ->
+                    current.copy(
                         validationMessage = "Ελέγξτε την τιμή βάρους (θετικός αριθμός σε γραμμάρια > 0).",
                         saveFeedbackMessage = null,
+                        hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
                     )
                 }
                 return@launch
@@ -311,23 +361,28 @@ class DayEntryViewModel(
             when (val result = saveDayRecord(record)) {
                 is SaveRecordResult.Success -> {
                     hasUnsavedWeightEdit = false
+                    val saved = record.copy(isActualWeightMeasurement = record.weightGrams != null)
+                    latestPersistedRecord = saved
                     _uiState.update {
                         it.copy(
+                            weightGramsText = saved.weightGrams?.roundToInt()?.toString().orEmpty(),
+                            hasUnsavedChanges = false,
                             validationMessage = null,
                             saveFeedbackMessage = "Οι καταχωρήσεις για ${GreekFormatters.formatShortDate(state.date)} αποθηκεύτηκαν.",
                         )
                     }
                     evaluateAndEmitRecordAlerts(
-                        savedRecord = record.copy(isActualWeightMeasurement = record.weightGrams != null),
+                        savedRecord = saved,
                         previousRecordForDate = previous,
                     )
                 }
 
                 is SaveRecordResult.Error -> {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { current ->
+                        current.copy(
                             validationMessage = GreekFormatters.validationErrorMessage(result.error),
                             saveFeedbackMessage = null,
+                            hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
                         )
                     }
                 }
@@ -536,4 +591,21 @@ class DayEntryViewModel(
             )
         }
     }
+}
+
+internal fun computeDayEntryHasUnsavedChanges(
+    state: DayEntryUiState,
+    persistedRecord: DayRecord?,
+): Boolean {
+    if (state.hasBreastMilk != (persistedRecord?.hasBreastMilk ?: false)) return true
+    if (state.urineCount != (persistedRecord?.urineCount ?: 0)) return true
+    if (state.stoolCount != (persistedRecord?.stoolCount ?: 0)) return true
+
+    val persistedWeight = persistedRecord?.weightGrams?.takeIf { persistedRecord.isActualWeightMeasurement }
+    val persistedCanonicalText = persistedWeight?.roundToInt()?.toString().orEmpty()
+    val trimmedDraft = state.weightGramsText.trim()
+    if (trimmedDraft == persistedCanonicalText) return false
+    if (trimmedDraft.isEmpty()) return persistedWeight != null
+    val draftWeight = trimmedDraft.replace(',', '.').toFloatOrNull() ?: return true
+    return persistedWeight == null || abs(draftWeight - persistedWeight) > 0.01f
 }

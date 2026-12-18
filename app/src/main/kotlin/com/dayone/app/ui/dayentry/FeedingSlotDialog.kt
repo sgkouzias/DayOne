@@ -93,6 +93,14 @@ internal fun FeedingSlotDialog(
     val parsedHour = hourText.toIntOrNull()?.takeIf { it in 0..23 }
     val parsedMinute = minuteText.toIntOrNull()?.takeIf { it in 0..59 }
     val isTimeValid = parsedHour != null && parsedMinute != null
+    val hasUnsavedChanges = hasFeedingSlotUnsavedChanges(
+        initialSlot = initialSlot,
+        hourText = hourText,
+        minuteText = minuteText,
+        selectedType = selectedType,
+        amountMlRaw = amountMlRaw,
+        note = note,
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -268,6 +276,7 @@ internal fun FeedingSlotDialog(
         confirmButton = {
             DayOneConfirmIconButton(
                 enabled = isTimeValid,
+                hasUnsavedChanges = hasUnsavedChanges,
                 contentDescription = "Αποθήκευση",
                 iconSize = 22.dp,
                 shape = RoundedCornerShape(14.dp),
@@ -426,3 +435,27 @@ private fun TimeUnitStepper(
 
 private fun formatTwoDigits(value: Int): String =
     String.format(Locale.US, "%02d", value)
+
+internal fun hasFeedingSlotUnsavedChanges(
+    initialSlot: FeedingSlot,
+    hourText: String,
+    minuteText: String,
+    selectedType: FeedingType,
+    amountMlRaw: String,
+    note: String,
+): Boolean {
+    if (initialSlot.id == 0L) return true
+    val parsedHour = hourText.toIntOrNull()?.takeIf { it in 0..23 } ?: return true
+    val parsedMinute = minuteText.toIntOrNull()?.takeIf { it in 0..59 } ?: return true
+    if (parsedHour * 60 + parsedMinute != initialSlot.timeMinutesOfDay) return true
+    if (selectedType != initialSlot.feedingType) return true
+    if (note != initialSlot.note) return true
+
+    val currentAmountTrimmed = amountMlRaw.trim()
+    return if (currentAmountTrimmed.isEmpty()) {
+        initialSlot.amountMl != null
+    } else {
+        val parsedAmount = currentAmountTrimmed.toIntOrNull() ?: return true
+        parsedAmount != initialSlot.amountMl
+    }
+}

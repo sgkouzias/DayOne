@@ -84,6 +84,7 @@ class ThemePaletteTest {
             assertWcagAa("$themeName onSurfaceVariant/surface", scheme.onSurfaceVariant, scheme.surface)
             assertWcagAa("$themeName onPrimary/primary", scheme.onPrimary, scheme.primary)
             assertWcagAa("$themeName onPrimaryContainer/primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer)
+            assertWcagAa("$themeName onTertiaryContainer/tertiaryContainer", scheme.onTertiaryContainer, scheme.tertiaryContainer)
         }
     }
 
