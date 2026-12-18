@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -80,10 +81,13 @@ internal fun WeightSection(
                                 style = MaterialTheme.typography.labelLarge.tabularNumbers(),
                                 color = MaterialTheme.dayOneColors.onWeightContainer,
                             )
-                            Text(
-                                text = styleWeightGramsAndKg(
+                            val styledCarriedWeight = remember(carriedWeight.grams) {
+                                styleWeightGramsAndKg(
                                     "${GreekFormatters.formatWeightGramsAndKg(carriedWeight.grams)} — Δεν έχει καταχωρηθεί νέα μέτρηση σήμερα.",
-                                ),
+                                )
+                            }
+                            Text(
+                                text = styledCarriedWeight,
                                 style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                 color = MaterialTheme.dayOneColors.onWeightContainer,
                             )
@@ -157,8 +161,11 @@ internal fun WeightSection(
                                 tint = contentColor,
                                 modifier = Modifier.size(16.dp),
                             )
+                            val styledDelta = remember(weightDeltaLabel) {
+                                styleWeightDelta(weightDeltaLabel)
+                            }
                             AutoSizeSingleLineText(
-                                text = styleWeightDelta(weightDeltaLabel),
+                                text = styledDelta,
                                 style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
                                     lineHeight = 1.35.em,
                                 ),

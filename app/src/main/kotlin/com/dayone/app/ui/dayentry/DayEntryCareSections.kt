@@ -125,13 +125,16 @@ internal fun MilkAndSupplementSection(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.dayOneColors.supplementContainer,
                     ) {
-                        Text(
-                            text = buildMetricValueUnit(
+                        val styledTotal = remember(dailySupplementTotalMl) {
+                            buildMetricValueUnit(
                                 value = dailySupplementTotalMl.toString(),
                                 unit = "ml",
                                 valueWeight = FontWeight.Bold,
                                 unitWeight = FontWeight.Normal,
-                            ),
+                            )
+                        }
+                        Text(
+                            text = styledTotal,
                             style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                             color = MaterialTheme.dayOneColors.onSupplementContainer,
                             maxLines = 1,
@@ -152,12 +155,15 @@ internal fun MilkAndSupplementSection(
                     color = MaterialTheme.dayOneColors.supplementPerFeedingContainer.copy(alpha = 0.85f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    AutoSizeSingleLineText(
-                        text = styleLeadingMetric(
+                    val styledSummary = remember(summaryText) {
+                        styleLeadingMetric(
                             text = summaryText,
                             valueWeight = FontWeight.Bold,
                             unitWeight = FontWeight.Medium,
-                        ),
+                        )
+                    }
+                    AutoSizeSingleLineText(
+                        text = styledSummary,
                         style = MaterialTheme.typography.bodyMedium.tabularNumbers().copy(
                             lineHeight = 1.35.em,
                         ),

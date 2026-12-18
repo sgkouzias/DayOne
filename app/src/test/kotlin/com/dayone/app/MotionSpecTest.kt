@@ -16,6 +16,8 @@ class MotionSpecTest {
             "DURATION_MEDIUM_MS" to DayOneMotion.DURATION_MEDIUM_MS,
             "DURATION_CONTENT_MS" to DayOneMotion.DURATION_CONTENT_MS,
             "DURATION_EXIT_MS" to DayOneMotion.DURATION_EXIT_MS,
+            "DURATION_ROUTE_ENTER_MS" to DayOneMotion.DURATION_ROUTE_ENTER_MS,
+            "DURATION_ROUTE_EXIT_MS" to DayOneMotion.DURATION_ROUTE_EXIT_MS,
         )
 
         durations.forEach { (name, duration) ->
@@ -34,5 +36,7 @@ class MotionSpecTest {
         assertEquals(DayOneMotion.DURATION_FAST_MS, DayOneMotion.fastTween<Float>().durationMillis)
         assertEquals(DayOneMotion.DURATION_MEDIUM_MS, DayOneMotion.mediumTween<Float>().durationMillis)
         assertEquals(DayOneMotion.DURATION_EXIT_MS, DayOneMotion.exitTween<Float>().durationMillis)
+        assertEquals(DayOneMotion.DURATION_ROUTE_ENTER_MS, DayOneMotion.routeEnterTween<Float>().durationMillis)
+        assertEquals(DayOneMotion.DURATION_ROUTE_EXIT_MS, DayOneMotion.routeExitTween<Float>().durationMillis)
     }
 }

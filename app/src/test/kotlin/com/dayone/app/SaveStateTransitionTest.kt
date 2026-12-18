@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -114,6 +115,63 @@ class SaveStateTransitionTest {
             assertTrue(vm.uiState.value.hasUnsavedChanges)
             vm.onSelectDate(d2)
             assertFalse(vm.uiState.value.hasUnsavedChanges)
+        }
+
+    @Test
+    fun `DayEntryViewModel openSession preserves state on same sessionId and resets cleanly on new sessionId`() =
+        runTest {
+            val d1 = LocalDate.of(2026, 12, 10)
+            val d2 = LocalDate.of(2026, 12, 11)
+            val repo = FakeDayOneRepository()
+            repo.saveDayRecord(
+                DayRecord(
+                    date = d1,
+                    hasBreastMilk = true,
+                    urineCount = 3,
+                    stoolCount = 1,
+                    weightGrams = 3400f,
+                    isActualWeightMeasurement = true,
+                ),
+            )
+            repo.saveDayRecord(
+                DayRecord(
+                    date = d2,
+                    hasBreastMilk = false,
+                    urineCount = 2,
+                    stoolCount = 0,
+                    weightGrams = 3450f,
+                    isActualWeightMeasurement = true,
+                ),
+            )
+
+            val vm = DayEntryViewModel(
+                initialDate = d1,
+                repository = repo,
+                manageFeedingSlot = ManageFeedingSlotUseCase(repo),
+                saveDayRecord = SaveDayRecordUseCase(repo),
+                resolveWeightCarryForward = ResolveWeightCarryForwardUseCase(),
+            )
+
+            vm.openSession(sessionId = 100L, date = d1)
+            assertEquals(d1, vm.uiState.value.date)
+            assertFalse(vm.uiState.value.hasUnsavedChanges)
+
+            vm.onWeightGramsChange("3410")
+            assertTrue(vm.uiState.value.hasUnsavedChanges)
+
+            // Same sessionId is a no-op and preserves unsaved draft + date
+            vm.openSession(sessionId = 100L, date = d2)
+            assertEquals(d1, vm.uiState.value.date)
+            assertTrue(vm.uiState.value.hasUnsavedChanges)
+            assertEquals("3410", vm.uiState.value.weightGramsText)
+
+            // New sessionId transitions cleanly to d2 with no unsaved state
+            vm.openSession(sessionId = 200L, date = d2)
+            assertEquals(d2, vm.uiState.value.date)
+            assertFalse(vm.uiState.value.hasUnsavedChanges)
+            assertEquals("3450", vm.uiState.value.weightGramsText)
+            assertEquals(2, vm.uiState.value.urineCount)
+            assertFalse(vm.uiState.value.hasBreastMilk)
         }
 
     @Test

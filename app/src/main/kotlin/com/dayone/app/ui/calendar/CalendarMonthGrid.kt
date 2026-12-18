@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -124,8 +125,11 @@ internal fun ClassicMonthlyCalendarCard(
                 .dayOneAnimateContentSize(),
         ) {
             // Classic calendar top banner
+            val monthLabel = remember(uiState.displayedMonth) {
+                GreekFormatters.formatMonthYear(uiState.displayedMonth)
+            }
             CalendarMonthNavigationHeader(
-                monthLabel = GreekFormatters.formatMonthYear(uiState.displayedMonth),
+                monthLabel = monthLabel,
                 showTodayAction = uiState.showTodayAction,
                 isDarkTheme = isDarkTheme,
                 onPreviousMonth = {
@@ -186,7 +190,7 @@ internal fun ClassicMonthlyCalendarCard(
             )
 
             // Classic paper-style 7-column day grid with unified tap / long-press / drag selection
-            val weeks = uiState.cells.chunked(7)
+            val weeks = remember(uiState.cells) { uiState.cells.chunked(7) }
             val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
             val cellHeight = (102f * fontScale).dp
             Column(
@@ -304,27 +308,30 @@ internal fun ClassicMonthlyCalendarCard(
                     ) {
                         weekCells.forEachIndexed { dayIndex, cell ->
                             val cellDate = cell.date
-                            CalendarDayGridCell(
-                                cell = cell,
-                                isDarkTheme = isDarkTheme,
-                                isPressed = cellDate != null && cellDate == pressedDate,
-                                showRightBorder = dayIndex < 6,
-                                showBottomBorder = weekIndex < weeks.lastIndex,
-                                highlightTodayPulse = cell.isToday && highlightTodayOnReturn,
-                                onTodayHighlightConsumed = { highlightTodayOnReturn = false },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .then(
-                                        if (cellDate != null) {
-                                            Modifier.onGloballyPositioned { coords ->
-                                                cellCoords[cellDate] = coords
-                                            }
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            )
+                            key(cellDate ?: "pad_${weekIndex}_${dayIndex}") {
+                                CalendarDayGridCell(
+                                    cell = cell,
+                                    isDarkTheme = isDarkTheme,
+                                    isSelectionMode = uiState.isSelectionMode,
+                                    pressedDateProvider = { pressedDate },
+                                    showRightBorder = dayIndex < 6,
+                                    showBottomBorder = weekIndex < weeks.lastIndex,
+                                    highlightTodayPulse = cell.isToday && highlightTodayOnReturn,
+                                    onTodayHighlightConsumed = { highlightTodayOnReturn = false },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .then(
+                                            if (cellDate != null) {
+                                                Modifier.onGloballyPositioned { coords ->
+                                                    cellCoords[cellDate] = coords
+                                                }
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                )
+                            }
                         }
                     }
                 }

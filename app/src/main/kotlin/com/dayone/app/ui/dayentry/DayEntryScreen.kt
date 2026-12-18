@@ -202,6 +202,8 @@ private fun DayEntryTopBar(
     onSaveRecord: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val today = remember { LocalDate.now() }
+    val formattedDate = remember(date) { GreekFormatters.formatFullDate(date) }
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
@@ -246,7 +248,7 @@ private fun DayEntryTopBar(
                         .padding(horizontal = 2.dp),
                 ) {
                     AutoSizeSingleLineText(
-                        text = GreekFormatters.formatFullDate(date),
+                        text = formattedDate,
                         style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
                             fontSize = 15.5.sp,
                             lineHeight = 1.35.em,
@@ -258,7 +260,7 @@ private fun DayEntryTopBar(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     AutoSizeSingleLineText(
-                        text = if (date == LocalDate.now()) "Σημερινή καταγραφή" else "Ημερήσια φόρμα",
+                        text = if (date == today) "Σημερινή καταγραφή" else "Ημερήσια φόρμα",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Normal,
                             fontSize = 11.5.sp,

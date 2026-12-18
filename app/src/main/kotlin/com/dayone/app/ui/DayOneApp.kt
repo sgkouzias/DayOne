@@ -98,7 +98,9 @@ private fun DayOneNavHost(
     }
     val backStack = remember { mutableStateListOf<DayOneRoute>(initialRoute) }
     val currentRoute = backStack.lastOrNull() ?: initialRoute
-    val calendarSubtitle = BabyTitleFormatter.formatCalendarTitle(babyProfile)
+    val calendarSubtitle = remember(babyProfile) {
+        BabyTitleFormatter.formatCalendarTitle(babyProfile)
+    }
 
     fun popBackStack() {
         if (backStack.size > 1) {
@@ -119,8 +121,9 @@ private fun DayOneNavHost(
     AnimatedContent(
         targetState = currentRoute,
         transitionSpec = {
-            fadeIn(animationSpec = DayOneMotion.mediumTween()) togetherWith
-                fadeOut(animationSpec = DayOneMotion.exitTween())
+            fadeIn(animationSpec = DayOneMotion.routeEnterTween()) togetherWith
+                fadeOut(animationSpec = DayOneMotion.routeExitTween()) using
+                null
         },
         label = "dayone_route_transition",
     ) { route ->
@@ -247,7 +250,7 @@ private fun DayOneNavHost(
 
             is DayOneRoute.DayEntry -> {
                 val vm: DayEntryViewModel = viewModel(
-                    key = "day_entry_${route.date}",
+                    key = "day_entry_shared",
                     factory = DayEntryViewModel.factory(
                         initialDate = route.date,
                         repository = container.repository,
@@ -258,6 +261,9 @@ private fun DayOneNavHost(
                         computeWeightDelta = container.computeWeightDeltaUseCase,
                     ),
                 )
+                remember(route.sessionId) {
+                    vm.openSession(route.sessionId, route.date)
+                }
                 val uiState by vm.uiState.collectAsStateWithLifecycle()
 
                 DayEntryScreen(

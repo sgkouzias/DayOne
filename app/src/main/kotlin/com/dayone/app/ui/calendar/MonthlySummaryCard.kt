@@ -55,13 +55,16 @@ internal fun MonthlySummaryCard(
                 .dayOneAnimateContentSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val monthYearLabel = remember(uiState.displayedMonth) {
+                GreekFormatters.formatMonthYear(uiState.displayedMonth)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AutoSizeSingleLineText(
-                    text = "Σύνοψη μήνα (${GreekFormatters.formatMonthYear(uiState.displayedMonth)})",
+                    text = "Σύνοψη μήνα ($monthYearLabel)",
                     style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                     color = MaterialTheme.colorScheme.onSurface,
                     minFontSize = 12.sp,
@@ -143,10 +146,13 @@ internal fun MonthlySummaryCard(
                                 maxFontSize = 12.sp,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            AutoSizeSingleLineText(
-                                text = styleWeightGramsAndKg(
+                            val styledWeightText = remember(latestWeight.grams) {
+                                styleWeightGramsAndKg(
                                     GreekFormatters.formatWeightGramsAndKg(latestWeight.grams),
-                                ),
+                                )
+                            }
+                            AutoSizeSingleLineText(
+                                text = styledWeightText,
                                 style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
                                     lineHeight = 1.35.em,
                                 ),
@@ -171,8 +177,11 @@ internal fun MonthlySummaryCard(
                                     tint = MaterialTheme.dayOneColors.onWeightContainer,
                                     modifier = Modifier.size(14.dp),
                                 )
+                                val styledDeltaText = remember(latestDeltaLabel) {
+                                    styleWeightDelta(latestDeltaLabel)
+                                }
                                 AutoSizeSingleLineText(
-                                    text = styleWeightDelta(latestDeltaLabel),
+                                    text = styledDeltaText,
                                     style = MaterialTheme.typography.labelSmall.tabularNumbers().copy(
                                         lineHeight = 1.35.em,
                                     ),
@@ -220,12 +229,15 @@ private fun SummaryStatChip(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            AutoSizeSingleLineText(
-                text = styleLeadingMetric(
+            val styledValue = remember(value) {
+                styleLeadingMetric(
                     text = value,
                     valueWeight = FontWeight.Bold,
                     unitWeight = FontWeight.Medium,
-                ),
+                )
+            }
+            AutoSizeSingleLineText(
+                text = styledValue,
                 style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                 color = valueColor,
                 textAlign = TextAlign.Center,

@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -180,13 +181,16 @@ private fun FeedingSlotRow(
                         shape = RoundedCornerShape(6.dp),
                         color = MaterialTheme.dayOneColors.supplementContainer,
                     ) {
-                        Text(
-                            text = buildMetricValueUnit(
+                        val styledAmount = remember(slot.amountMl) {
+                            buildMetricValueUnit(
                                 value = slot.amountMl.toString(),
                                 unit = "ml",
                                 valueWeight = FontWeight.Bold,
                                 unitWeight = FontWeight.Normal,
-                            ),
+                            )
+                        }
+                        Text(
+                            text = styledAmount,
                             style = MaterialTheme.typography.labelMedium.tabularNumbers().copy(
                                 fontSize = 11.5.sp,
                                 lineHeight = 1.35.em,

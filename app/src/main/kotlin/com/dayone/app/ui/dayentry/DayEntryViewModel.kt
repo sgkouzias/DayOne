@@ -16,7 +16,6 @@ import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromSlots
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.repository.observeBirthActualWeight
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.HistoricalRecordAlert
@@ -27,13 +26,19 @@ import com.dayone.app.domain.usecase.SaveRecordResult
 import com.dayone.app.domain.usecase.SlotResult
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -113,57 +118,79 @@ class DayEntryViewModel(
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase,
     private val detectHistoricalRecords: DetectHistoricalRecordsUseCase = DetectHistoricalRecordsUseCase(),
     private val computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel() {
 
     private val selectedDate = MutableStateFlow(initialDate)
     private val _uiState = MutableStateFlow(DayEntryUiState(date = initialDate))
     val uiState: StateFlow<DayEntryUiState> = _uiState.asStateFlow()
 
+    private var activeSessionId: Long? = null
     private var hasUnsavedWeightEdit = false
     private var latestPersistedRecord: DayRecord? = null
     private val notifiedKeysByDate = mutableMapOf<LocalDate, MutableSet<String>>()
 
-    private data class DayEntryObservedData(
+    private data class DayEntryResolvedSnapshot(
         val date: LocalDate,
         val record: DayRecord?,
-        val priorWeight: WeightDisplay?,
         val babyName: String?,
         val babyGender: BabyGender?,
-        val birthActualWeight: WeightDisplay?,
+        val isActualWeight: Boolean,
+        val resolvedWeight: WeightDisplay?,
+        val weightDelta: WeightDeltaSummary?,
     )
 
     init {
-        val birthActualWeightFlow = repository.observeBirthActualWeight()
+        val babyProfileFlow = repository.observeBabyProfile().distinctUntilChanged()
+        val birthActualWeightFlow = babyProfileFlow
+            .map { it?.birthDate }
+            .distinctUntilChanged()
+            .flatMapLatest { birthDate ->
+                if (birthDate == null) {
+                    flowOf(null)
+                } else {
+                    repository.observeDayRecord(birthDate).map { it?.actualWeightDisplay }
+                }
+            }
+            .distinctUntilChanged()
+
+        val dayDataFlow = selectedDate.flatMapLatest { date ->
+            combine(
+                repository.observeDayRecord(date),
+                repository.observeLatestActualWeightBefore(date),
+            ) { record, priorWeight ->
+                Triple(date, record, priorWeight)
+            }
+        }
 
         viewModelScope.launch {
-            selectedDate
-                .flatMapLatest { date ->
-                    combine(
-                        repository.observeDayRecord(date),
-                        repository.observeLatestActualWeightBefore(date),
-                        repository.observeBabyProfile(),
-                        birthActualWeightFlow,
-                    ) { record, priorWeight, babyProfile, birthActualWeight ->
-                        DayEntryObservedData(
-                            date = date,
-                            record = record,
-                            priorWeight = priorWeight,
-                            babyName = babyProfile?.name,
-                            babyGender = babyProfile?.gender,
-                            birthActualWeight = birthActualWeight,
-                        )
-                    }
-                }
-                .collect { observed ->
-                    val date = observed.date
-                    val record = observed.record
-                    val resolvedWeight = resolveWeightCarryForward.resolveForDay(record, observed.priorWeight)
-                    val isActual = record?.isActualWeightMeasurement == true && record.weightGrams != null
-                    val weightDelta = computeWeightDelta.computeForActualDay(
-                        record = record,
-                        priorActualWeight = observed.priorWeight,
-                        birthActualWeight = observed.birthActualWeight,
-                    )
+            combine(
+                dayDataFlow,
+                babyProfileFlow,
+                birthActualWeightFlow,
+            ) { (date, record, priorWeight), babyProfile, birthActualWeight ->
+                val resolvedWeight = resolveWeightCarryForward.resolveForDay(record, priorWeight)
+                val isActual = record?.isActualWeightMeasurement == true && record.weightGrams != null
+                val weightDelta = computeWeightDelta.computeForActualDay(
+                    record = record,
+                    priorActualWeight = priorWeight,
+                    birthActualWeight = birthActualWeight,
+                )
+                DayEntryResolvedSnapshot(
+                    date = date,
+                    record = record,
+                    babyName = babyProfile?.name,
+                    babyGender = babyProfile?.gender,
+                    isActualWeight = isActual,
+                    resolvedWeight = resolvedWeight,
+                    weightDelta = weightDelta,
+                )
+            }
+                .flowOn(computationDispatcher)
+                .collect { resolved ->
+                    val date = resolved.date
+                    val record = resolved.record
+                    val isActual = resolved.isActualWeight
 
                     latestPersistedRecord = record
                     _uiState.update { prev ->
@@ -176,16 +203,16 @@ class DayEntryViewModel(
 
                         val next = prev.copy(
                             date = date,
-                            babyName = observed.babyName,
-                            babyGender = observed.babyGender,
+                            babyName = resolved.babyName,
+                            babyGender = resolved.babyGender,
                             feedingSlots = record?.feedingSlots ?: emptyList(),
                             hasBreastMilk = record?.hasBreastMilk ?: false,
                             urineCount = record?.urineCount ?: 0,
                             stoolCount = record?.stoolCount ?: 0,
                             weightGramsText = nextWeightText,
                             isActualWeightSavedToday = isActual,
-                            effectiveWeight = resolvedWeight,
-                            weightDelta = weightDelta,
+                            effectiveWeight = resolved.resolvedWeight,
+                            weightDelta = resolved.weightDelta,
                         )
                         next.copy(
                             hasUnsavedChanges = computeDayEntryHasUnsavedChanges(next, record),
@@ -195,19 +222,46 @@ class DayEntryViewModel(
         }
     }
 
+    fun openSession(sessionId: Long, date: LocalDate) {
+        if (activeSessionId == sessionId) return
+        activeSessionId = sessionId
+        onSelectDate(date)
+    }
+
     fun onSelectDate(newDate: LocalDate) {
         hasUnsavedWeightEdit = false
         latestPersistedRecord = null
-        _uiState.update {
-            it.copy(
-                date = newDate,
-                hasUnsavedChanges = false,
-                validationMessage = null,
-                saveFeedbackMessage = null,
-                recordAlertLines = emptyList(),
-                isSlotDialogOpen = false,
-                editingSlot = null,
-            )
+        _uiState.update { prev ->
+            val dateChanged = prev.date != newDate
+            if (dateChanged) {
+                prev.copy(
+                    date = newDate,
+                    feedingSlots = emptyList(),
+                    hasBreastMilk = false,
+                    urineCount = 0,
+                    stoolCount = 0,
+                    weightGramsText = "",
+                    isActualWeightSavedToday = false,
+                    effectiveWeight = null,
+                    weightDelta = null,
+                    hasUnsavedChanges = false,
+                    validationMessage = null,
+                    saveFeedbackMessage = null,
+                    recordAlertLines = emptyList(),
+                    isSlotDialogOpen = false,
+                    editingSlot = null,
+                )
+            } else {
+                prev.copy(
+                    date = newDate,
+                    hasUnsavedChanges = false,
+                    validationMessage = null,
+                    saveFeedbackMessage = null,
+                    recordAlertLines = emptyList(),
+                    isSlotDialogOpen = false,
+                    editingSlot = null,
+                )
+            }
         }
         selectedDate.value = newDate
     }
@@ -585,6 +639,7 @@ class DayEntryViewModel(
             resolveWeightCarryForward: ResolveWeightCarryForwardUseCase,
             detectHistoricalRecords: DetectHistoricalRecordsUseCase = DetectHistoricalRecordsUseCase(),
             computeWeightDelta: ComputeWeightDeltaUseCase = ComputeWeightDeltaUseCase(),
+            computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
         ): ViewModelProvider.Factory = singleViewModelFactory {
             DayEntryViewModel(
                 initialDate = initialDate,
@@ -594,6 +649,7 @@ class DayEntryViewModel(
                 resolveWeightCarryForward = resolveWeightCarryForward,
                 detectHistoricalRecords = detectHistoricalRecords,
                 computeWeightDelta = computeWeightDelta,
+                computationDispatcher = computationDispatcher,
             )
         }
     }

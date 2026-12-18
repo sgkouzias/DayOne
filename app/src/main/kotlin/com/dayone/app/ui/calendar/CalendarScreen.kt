@@ -187,15 +187,17 @@ fun CalendarScreen(
         }
     }
 
-    val selectedSummaryText = uiState.selectedDatesShareSummaryText
-    if (showSelectedSummaryDialog && selectedSummaryText != null) {
-        SummaryShareDialog(
-            title = "Σύνοψη επιλεγμένων",
-            shareSubject = "DayOne • ${uiState.selectedDatesLabel}",
-            summaryText = selectedSummaryText,
-            boldLineCount = 2,
-            onDismiss = { showSelectedSummaryDialog = false },
-        )
+    if (showSelectedSummaryDialog) {
+        val selectedSummaryText = uiState.selectedDatesShareSummaryText
+        if (selectedSummaryText != null) {
+            SummaryShareDialog(
+                title = "Σύνοψη επιλεγμένων",
+                shareSubject = "DayOne • ${uiState.selectedDatesLabel}",
+                summaryText = selectedSummaryText,
+                boldLineCount = 2,
+                onDismiss = { showSelectedSummaryDialog = false },
+            )
+        }
     }
 }
 
@@ -240,11 +242,12 @@ private fun CalendarTopBar(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
-                    Text(
-                        text = buildAnnotatedString {
+                    val onBackground = MaterialTheme.colorScheme.onBackground
+                    val brandTitle = remember(isDarkTheme, onBackground) {
+                        buildAnnotatedString {
                             withStyle(
                                 SpanStyle(
-                                    color = MaterialTheme.colorScheme.onBackground,
+                                    color = onBackground,
                                     fontWeight = FontWeight.ExtraBold,
                                 ),
                             ) {
@@ -258,7 +261,10 @@ private fun CalendarTopBar(
                             ) {
                                 append("One")
                             }
-                        },
+                        }
+                    }
+                    Text(
+                        text = brandTitle,
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         softWrap = false,

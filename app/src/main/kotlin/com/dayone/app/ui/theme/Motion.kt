@@ -18,6 +18,8 @@ object DayOneMotion {
     const val DURATION_MEDIUM_MS = 180
     const val DURATION_CONTENT_MS = 200
     const val DURATION_EXIT_MS = 140
+    const val DURATION_ROUTE_ENTER_MS = 130
+    const val DURATION_ROUTE_EXIT_MS = 100
 
     val Easing: Easing = FastOutSlowInEasing
 
@@ -28,6 +30,10 @@ object DayOneMotion {
     fun <T> mediumTween(): TweenSpec<T> = tween(durationMillis = DURATION_MEDIUM_MS, easing = Easing)
 
     fun <T> exitTween(): TweenSpec<T> = tween(durationMillis = DURATION_EXIT_MS, easing = Easing)
+
+    fun <T> routeEnterTween(): TweenSpec<T> = tween(durationMillis = DURATION_ROUTE_ENTER_MS, easing = Easing)
+
+    fun <T> routeExitTween(): TweenSpec<T> = tween(durationMillis = DURATION_ROUTE_EXIT_MS, easing = Easing)
 
     fun contentSizeSpec(): FiniteAnimationSpec<IntSize> = tween(durationMillis = DURATION_CONTENT_MS, easing = Easing)
 }

@@ -10,7 +10,10 @@ sealed interface DayOneRoute {
         val isOnboarding: Boolean = false,
         val sessionId: Long = System.nanoTime(),
     ) : DayOneRoute
-    data class DayEntry(val date: LocalDate) : DayOneRoute
+    data class DayEntry(
+        val date: LocalDate,
+        val sessionId: Long = System.nanoTime(),
+    ) : DayOneRoute
     data class TimeSeries(val referenceMonth: YearMonth) : DayOneRoute
     data object GoogleSheetsSync : DayOneRoute
 }

@@ -17,19 +17,23 @@ import com.dayone.app.domain.model.WeightDeltaSummary
 import com.dayone.app.domain.model.WeightDisplay
 import com.dayone.app.domain.model.collectSummaryNotesFromRecords
 import com.dayone.app.domain.repository.DayOneRepository
-import com.dayone.app.domain.repository.observeBirthActualWeight
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -44,6 +48,7 @@ data class CalendarDayCell(
     val isWeekend: Boolean = false,
     val isSelected: Boolean = false,
     val summary: ResolvedDaySummary? = null,
+    val displayContent: CalendarCellDisplayContent = CalendarCellDisplayContent(),
 )
 
 data class CalendarUiState(
@@ -122,36 +127,53 @@ class CalendarViewModel(
     private val buildSelectedDatesSummary: BuildSelectedDatesSummaryUseCase =
         BuildSelectedDatesSummaryUseCase(computeWeightDelta),
     private val todayProvider: () -> LocalDate = { LocalDate.now() },
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel() {
 
     private val displayedMonth = MutableStateFlow(YearMonth.from(todayProvider()))
     private val isSelectionMode = MutableStateFlow(false)
     private val selectedDates = MutableStateFlow<Set<LocalDate>>(emptySet())
 
-    private val birthActualWeightFlow = repository.observeBirthActualWeight()
-
-    private val monthUiStateFlow = displayedMonth
-        .flatMapLatest { month ->
-            val startDate = month.atDay(1)
-            val endDate = month.atEndOfMonth()
-            combine(
-                repository.observeRecordsInRange(startDate, endDate),
-                repository.observeLatestActualWeightBefore(startDate),
-                repository.observeBabyProfile(),
-                birthActualWeightFlow,
-            ) { records, priorWeight, babyProfile, birthActualWeight ->
-                buildCalendarUiState(
-                    month = month,
-                    today = todayProvider(),
-                    records = records,
-                    priorWeight = priorWeight,
-                    babyProfile = babyProfile,
-                    resolveWeightCarryForward = resolveWeightCarryForward,
-                    birthActualWeight = birthActualWeight,
-                    computeWeightDelta = computeWeightDelta,
-                )
+    private val babyProfileFlow = repository.observeBabyProfile().distinctUntilChanged()
+    private val birthActualWeightFlow = babyProfileFlow
+        .map { it?.birthDate }
+        .distinctUntilChanged()
+        .flatMapLatest { birthDate ->
+            if (birthDate == null) {
+                flowOf(null)
+            } else {
+                repository.observeDayRecord(birthDate).map { it?.actualWeightDisplay }
             }
         }
+        .distinctUntilChanged()
+
+    private val monthRecordsFlow = displayedMonth.flatMapLatest { month ->
+        val startDate = month.atDay(1)
+        val endDate = month.atEndOfMonth()
+        combine(
+            repository.observeRecordsInRange(startDate, endDate),
+            repository.observeLatestActualWeightBefore(startDate),
+        ) { records, priorWeight ->
+            Triple(month, records, priorWeight)
+        }
+    }
+
+    private val monthUiStateFlow = combine(
+        monthRecordsFlow,
+        babyProfileFlow,
+        birthActualWeightFlow,
+    ) { (month, records, priorWeight), babyProfile, birthActualWeight ->
+        buildCalendarUiState(
+            month = month,
+            today = todayProvider(),
+            records = records,
+            priorWeight = priorWeight,
+            babyProfile = babyProfile,
+            resolveWeightCarryForward = resolveWeightCarryForward,
+            birthActualWeight = birthActualWeight,
+            computeWeightDelta = computeWeightDelta,
+        )
+    }.flowOn(computationDispatcher)
 
     private val selectedDatesSummaryFlow = selectedDates
         .flatMapLatest { dates ->
@@ -174,6 +196,7 @@ class CalendarViewModel(
                 }
             }
         }
+        .flowOn(computationDispatcher)
 
     private val selectionSnapshotFlow = combine(
         isSelectionMode,
@@ -200,9 +223,10 @@ class CalendarViewModel(
             selectedDatesSummary = snapshot.summary,
         )
     }
+        .flowOn(computationDispatcher)
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.Lazily,
             initialValue = buildCalendarUiState(
                 month = YearMonth.from(todayProvider()),
                 today = todayProvider(),
@@ -268,6 +292,7 @@ class CalendarViewModel(
             buildSelectedDatesSummary: BuildSelectedDatesSummaryUseCase =
                 BuildSelectedDatesSummaryUseCase(computeWeightDelta),
             todayProvider: () -> LocalDate = { LocalDate.now() },
+            computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
         ): ViewModelProvider.Factory = singleViewModelFactory {
             CalendarViewModel(
                 repository = repository,
@@ -275,6 +300,7 @@ class CalendarViewModel(
                 computeWeightDelta = computeWeightDelta,
                 buildSelectedDatesSummary = buildSelectedDatesSummary,
                 todayProvider = todayProvider,
+                computationDispatcher = computationDispatcher,
             )
         }
     }
@@ -327,13 +353,18 @@ internal fun buildCalendarUiState(
                 weightDisplay = weightDisplay,
                 hasAnyLoggedData = record?.hasAnyLoggedData == true,
             )
+            val isDayOne = birthDate != null && date == birthDate
             CalendarDayCell(
                 date = date,
                 isToday = date == today,
-                isDayOne = birthDate != null && date == birthDate,
+                isDayOne = isDayOne,
                 isWeekend = date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY,
                 isSelected = date in selectedDates,
                 summary = summary,
+                displayContent = buildCalendarCellDisplayContent(
+                    isDayOne = isDayOne,
+                    summary = summary,
+                ),
             )
         }
     }

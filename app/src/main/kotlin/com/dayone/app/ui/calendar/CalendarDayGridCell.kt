@@ -1,13 +1,7 @@
 package com.dayone.app.ui.calendar
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -55,6 +50,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.dayone.app.domain.model.ResolvedDaySummary
 import com.dayone.app.ui.theme.CreamSurface
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.GreekLineHeightStyle
@@ -69,8 +65,35 @@ import com.dayone.app.ui.theme.TABULAR_NUMBERS_FEATURE
 import com.dayone.app.ui.theme.dayOneColors
 import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.util.GreekFormatters
+import java.time.LocalDate
 
-internal data class CalendarCellDisplayContent(
+private val CompactLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.Both,
+)
+
+private val DayNumberBaseStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontSize = 12.sp,
+    lineHeight = 14.sp,
+    fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+    lineHeightStyle = CompactLineHeightStyle,
+)
+
+private val DayOneBadgeTextStyle = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.ExtraBold,
+    lineHeight = 1.12.em,
+    lineHeightStyle = CompactLineHeightStyle,
+)
+
+private val DayOneBadgeAutoSize = TextAutoSize.StepBased(
+    minFontSize = 6.sp,
+    maxFontSize = 9.sp,
+    stepSize = 0.5.sp,
+)
+
+data class CalendarCellDisplayContent(
     val showDayOneBadge: Boolean = false,
     val feedingsLabel: String? = null,
     val supplementLabel: String? = null,
@@ -78,10 +101,16 @@ internal data class CalendarCellDisplayContent(
     val weightLabel: String? = null,
 )
 
-internal fun buildCalendarCellDisplayContent(cell: CalendarDayCell): CalendarCellDisplayContent {
-    val summary = cell.summary ?: return CalendarCellDisplayContent()
+internal fun buildCalendarCellDisplayContent(cell: CalendarDayCell): CalendarCellDisplayContent =
+    buildCalendarCellDisplayContent(isDayOne = cell.isDayOne, summary = cell.summary)
+
+internal fun buildCalendarCellDisplayContent(
+    isDayOne: Boolean,
+    summary: ResolvedDaySummary?,
+): CalendarCellDisplayContent {
+    if (summary == null) return CalendarCellDisplayContent()
     return CalendarCellDisplayContent(
-        showDayOneBadge = cell.isDayOne,
+        showDayOneBadge = isDayOne,
         feedingsLabel = summary.feedingCount.takeIf { it > 0 }?.let { "$it θηλ." },
         supplementLabel = summary.supplementMl.takeIf { it > 0 }?.let { "${it}ml" },
         supplementPerFeedingLabel = summary.supplementPerFeedingMl
@@ -97,7 +126,8 @@ internal fun buildCalendarCellDisplayContent(cell: CalendarDayCell): CalendarCel
 internal fun CalendarDayGridCell(
     cell: CalendarDayCell,
     isDarkTheme: Boolean,
-    isPressed: Boolean,
+    isSelectionMode: Boolean,
+    pressedDateProvider: () -> LocalDate?,
     showRightBorder: Boolean,
     showBottomBorder: Boolean,
     modifier: Modifier = Modifier,
@@ -106,17 +136,50 @@ internal fun CalendarDayGridCell(
 ) {
     val date = cell.date
     val summary = cell.summary
-    val hasData = summary?.hasAnyLoggedData == true
-    val displayContent = buildCalendarCellDisplayContent(cell)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+
+    // Fast-path for empty padding cells: no animations, no effects, no text layout
+    if (date == null || summary == null) {
+        val paddingBackground = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+        Box(
+            modifier = modifier
+                .clipToBounds()
+                .background(paddingBackground)
+                .drawWithContent {
+                    drawContent()
+                    val strokeWidth = 0.65.dp.toPx()
+                    if (showRightBorder) {
+                        val x = size.width - strokeWidth / 2f
+                        drawLine(
+                            color = borderColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = strokeWidth,
+                        )
+                    }
+                    if (showBottomBorder) {
+                        val y = size.height - strokeWidth / 2f
+                        drawLine(
+                            color = borderColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = strokeWidth,
+                        )
+                    }
+                },
+        )
+        return
+    }
+
+    val hasData = summary.hasAnyLoggedData
+    val displayContent = cell.displayContent
     val selectedBorderColor = MaterialTheme.colorScheme.primary
     val dayOneBorderColor = if (isDarkTheme) SunGold else SunAmber
     val selectedFillColor = MaterialTheme.colorScheme.primary.copy(
         alpha = if (isDarkTheme) 0.22f else 0.14f,
     )
 
-    val cellBackground = when {
-        date == null -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
-        cell.isSelected -> selectedFillColor
+    val unselectedBackground = when {
         cell.isDayOne -> if (isDarkTheme) {
             NightSunContainer.copy(alpha = 0.78f)
         } else {
@@ -131,47 +194,80 @@ internal fun CalendarDayGridCell(
         cell.isWeekend -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
         else -> MaterialTheme.colorScheme.surface
     }
-    val animatedCellBackground by animateColorAsState(
-        targetValue = cellBackground,
-        animationSpec = DayOneMotion.fastTween(),
-        label = "cell_bg",
-    )
-    val selectionProgress by animateFloatAsState(
-        targetValue = if (cell.isSelected) 1f else 0f,
-        animationSpec = DayOneMotion.mediumTween(),
-        label = "cell_selection_progress",
-    )
-    val contentScale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.94f
-            cell.isSelected -> 0.98f
-            else -> 1f
-        },
-        animationSpec = DayOneMotion.pressTween(),
-        label = "cell_press_scale",
-    )
-    val dayCircleScale by animateFloatAsState(
-        targetValue = if (cell.isSelected) 1.05f else 1f,
-        animationSpec = DayOneMotion.fastTween(),
-        label = "day_circle_scale",
-    )
-    val todayPulseScale = remember { Animatable(1f) }
-    LaunchedEffect(highlightTodayPulse) {
-        if (highlightTodayPulse) {
-            todayPulseScale.snapTo(1f)
-            todayPulseScale.animateTo(1.14f, animationSpec = DayOneMotion.fastTween())
-            todayPulseScale.animateTo(1f, animationSpec = DayOneMotion.fastTween())
-            onTodayHighlightConsumed()
-        }
-    }
-    val effectiveDayCircleScale = dayCircleScale * todayPulseScale.value
 
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    // Only instantiate selection animation when selection mode is active or this cell is selected
+    val selectionProgress = if (isSelectionMode || cell.isSelected) {
+        animateFloatAsState(
+            targetValue = if (cell.isSelected) 1f else 0f,
+            animationSpec = DayOneMotion.mediumTween(),
+            label = "cell_selection_progress",
+        ).value
+    } else {
+        0f
+    }
+
+    val effectiveCellBackground = if (selectionProgress > 0f) {
+        lerp(unselectedBackground, selectedFillColor, selectionProgress)
+    } else {
+        unselectedBackground
+    }
+    val dayCircleScale = 1f + 0.05f * selectionProgress
+
+    // Only allocate the pulse Animatable and LaunchedEffect for the single "today" cell
+    val todayPulseScaleValue = if (cell.isToday) {
+        val todayPulseScale = remember { Animatable(1f) }
+        LaunchedEffect(highlightTodayPulse) {
+            if (highlightTodayPulse) {
+                todayPulseScale.snapTo(1f)
+                todayPulseScale.animateTo(1.14f, animationSpec = DayOneMotion.fastTween())
+                todayPulseScale.animateTo(1f, animationSpec = DayOneMotion.fastTween())
+                onTodayHighlightConsumed()
+            }
+        }
+        todayPulseScale.value
+    } else {
+        1f
+    }
+    val effectiveDayCircleScale = dayCircleScale * todayPulseScaleValue
+
+    val unselectedDayCircleBg = when {
+        cell.isToday -> SunBright
+        cell.isDayOne -> if (isDarkTheme) {
+            SunGold.copy(alpha = 0.25f)
+        } else {
+            SunGold.copy(alpha = 0.45f)
+        }
+        else -> Color.Transparent
+    }
+    val effectiveDayCircleBg = if (selectionProgress > 0f) {
+        lerp(unselectedDayCircleBg, MaterialTheme.colorScheme.primary, selectionProgress)
+    } else {
+        unselectedDayCircleBg
+    }
+
+    val unselectedDayNumberColor = when {
+        cell.isToday -> NavyDeep
+        cell.isDayOne -> if (isDarkTheme) SunBright else SunOnContainer
+        cell.isWeekend -> MaterialTheme.dayOneColors.feedings
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val effectiveDayNumberColor = if (selectionProgress > 0f) {
+        lerp(unselectedDayNumberColor, MaterialTheme.colorScheme.onPrimary, selectionProgress)
+    } else {
+        unselectedDayNumberColor
+    }
+
+    val visibleIndicatorCount = (if (displayContent.showDayOneBadge) 1 else 0) +
+        (if (displayContent.feedingsLabel != null) 1 else 0) +
+        (if (displayContent.supplementLabel != null) 1 else 0) +
+        (if (displayContent.supplementPerFeedingLabel != null) 1 else 0) +
+        (if (displayContent.weightLabel != null) 1 else 0)
+    val isDenseCell = visibleIndicatorCount >= 5
 
     Box(
         modifier = modifier
             .clipToBounds()
-            .background(animatedCellBackground)
+            .background(effectiveCellBackground)
             .drawWithContent {
                 drawContent()
                 val strokeWidth = 0.65.dp.toPx()
@@ -224,237 +320,187 @@ internal fun CalendarDayGridCell(
                     )
                 }
             }
-            .then(
-                if (date != null) {
-                    Modifier.semantics {
-                        selected = cell.isSelected
-                    }
-                } else {
-                    Modifier
-                },
-            ),
+            .semantics {
+                selected = cell.isSelected
+            },
         contentAlignment = Alignment.TopCenter,
     ) {
-        if (date != null && summary != null) {
-            val compactLineHeightStyle = LineHeightStyle(
-                alignment = LineHeightStyle.Alignment.Center,
-                trim = LineHeightStyle.Trim.Both,
-            )
-
-            if (!cell.isSelected && (summary.hasBreastMilk || summary.urineCount > 0 || summary.stoolCount > 0)) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 4.dp, end = 4.dp)
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.dayOneColors.weight),
-                )
-            }
-
-            AnimatedVisibility(
-                visible = cell.isSelected,
-                enter = fadeIn(DayOneMotion.fastTween()) + scaleIn(DayOneMotion.fastTween(), initialScale = 0.72f),
-                exit = fadeOut(DayOneMotion.exitTween()) + scaleOut(DayOneMotion.exitTween(), targetScale = 0.72f),
+        if (!cell.isSelected && (summary.hasBreastMilk || summary.urineCount > 0 || summary.stoolCount > 0)) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.5.dp, end = 2.5.dp),
+                    .padding(top = 4.dp, end = 4.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.dayOneColors.weight),
+            )
+        }
+
+        if (selectionProgress > 0.01f) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.5.dp, end = 2.5.dp)
+                    .graphicsLayer {
+                        alpha = selectionProgress
+                        val s = 0.72f + 0.28f * selectionProgress
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .size(11.dp),
+            )
+        }
+
+        val dayNumberStyle = remember(cell.isSelected, cell.isToday, cell.isDayOne, hasData) {
+            DayNumberBaseStyle.copy(
+                fontWeight = if (cell.isSelected || cell.isToday || cell.isDayOne || hasData) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.Medium
+                },
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val isPressed = pressedDateProvider() == date
+                    val scale = when {
+                        isPressed -> 0.94f
+                        selectionProgress > 0f -> 1f - 0.02f * selectionProgress
+                        else -> 1f
+                    }
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .padding(horizontal = 1.dp, vertical = if (isDenseCell) 3.5.dp else 5.dp),
+            verticalArrangement = Arrangement.Top,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = effectiveDayCircleScale
+                        scaleY = effectiveDayCircleScale
+                    }
+                    .clip(CircleShape)
+                    .background(effectiveDayCircleBg)
+                    .then(
+                        when {
+                            cell.isSelected && cell.isToday -> Modifier.border(
+                                width = 1.5.dp,
+                                color = if (isDarkTheme) MaterialTheme.colorScheme.onPrimary else SunBright,
+                                shape = CircleShape,
+                            )
+                            cell.isSelected && cell.isDayOne -> Modifier.border(
+                                width = 1.5.dp,
+                                color = SunGold,
+                                shape = CircleShape,
+                            )
+                            cell.isToday -> Modifier.border(
+                                width = 1.2.dp,
+                                color = if (isDarkTheme) MaterialTheme.colorScheme.secondary else SunAmber,
+                                shape = CircleShape,
+                            )
+                            cell.isDayOne -> Modifier.border(
+                                width = 1.dp,
+                                color = if (isDarkTheme) SunGold else SunAmber,
+                                shape = CircleShape,
+                            )
+                            else -> Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(11.dp),
+                Text(
+                    text = date.dayOfMonth.toString(),
+                    style = dayNumberStyle,
+                    color = effectiveDayNumberColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
 
-            val visibleIndicatorCount = listOfNotNull(
-                "DayOne".takeIf { displayContent.showDayOneBadge },
-                displayContent.feedingsLabel,
-                displayContent.supplementLabel,
-                displayContent.supplementPerFeedingLabel,
-                displayContent.weightLabel,
-            ).size
-            val isDenseCell = visibleIndicatorCount >= 5
-
-            val animatedDayCircleBg by animateColorAsState(
-                targetValue = when {
-                    cell.isSelected -> MaterialTheme.colorScheme.primary
-                    cell.isToday -> SunBright
-                    cell.isDayOne -> if (isDarkTheme) {
-                        SunGold.copy(alpha = 0.25f)
-                    } else {
-                        SunGold.copy(alpha = 0.45f)
-                    }
-                    else -> Color.Transparent
-                },
-                animationSpec = DayOneMotion.fastTween(),
-                label = "day_circle_bg",
-            )
-            val animatedDayNumberColor by animateColorAsState(
-                targetValue = when {
-                    cell.isSelected -> MaterialTheme.colorScheme.onPrimary
-                    cell.isToday -> NavyDeep
-                    cell.isDayOne -> if (isDarkTheme) SunBright else SunOnContainer
-                    cell.isWeekend -> MaterialTheme.dayOneColors.feedings
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                animationSpec = DayOneMotion.fastTween(),
-                label = "day_number_color",
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = contentScale
-                        scaleY = contentScale
-                    }
-                    .padding(horizontal = 1.dp, vertical = if (isDenseCell) 3.5.dp else 5.dp),
-                verticalArrangement = Arrangement.Top,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .graphicsLayer {
-                            scaleX = effectiveDayCircleScale
-                            scaleY = effectiveDayCircleScale
-                        }
-                        .clip(CircleShape)
-                        .background(animatedDayCircleBg)
-                        .then(
-                            when {
-                                cell.isSelected && cell.isToday -> Modifier.border(
-                                    width = 1.5.dp,
-                                    color = if (isDarkTheme) MaterialTheme.colorScheme.onPrimary else SunBright,
-                                    shape = CircleShape,
-                                )
-                                cell.isSelected && cell.isDayOne -> Modifier.border(
-                                    width = 1.5.dp,
-                                    color = SunGold,
-                                    shape = CircleShape,
-                                )
-                                cell.isToday -> Modifier.border(
-                                    width = 1.2.dp,
-                                    color = if (isDarkTheme) MaterialTheme.colorScheme.secondary else SunAmber,
-                                    shape = CircleShape,
-                                )
-                                cell.isDayOne -> Modifier.border(
-                                    width = 1.dp,
-                                    color = if (isDarkTheme) SunGold else SunAmber,
-                                    shape = CircleShape,
-                                )
-                                else -> Modifier
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
+            if (visibleIndicatorCount > 0) {
+                Spacer(modifier = Modifier.height(if (isDenseCell) 2.dp else 3.5.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (isDenseCell) 1.dp else 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = date.dayOfMonth.toString(),
-                        style = TextStyle(
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
-                            fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
-                            lineHeightStyle = compactLineHeightStyle,
-                            fontWeight = if (cell.isSelected || cell.isToday || cell.isDayOne || hasData) {
-                                FontWeight.Bold
-                            } else {
-                                FontWeight.Medium
-                            },
-                        ),
-                        color = animatedDayNumberColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-
-                if (visibleIndicatorCount > 0) {
-                    Spacer(modifier = Modifier.height(if (isDenseCell) 2.dp else 3.5.dp))
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(if (isDenseCell) 1.dp else 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (displayContent.showDayOneBadge) {
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = if (isDarkTheme) SunGold else SunAmber,
+                    if (displayContent.showDayOneBadge) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (isDarkTheme) SunGold else SunAmber,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 0.5.dp),
+                        ) {
+                            Text(
+                                text = "DayOne",
+                                style = DayOneBadgeTextStyle,
+                                color = if (isDarkTheme) NavyDeep else CreamSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                autoSize = DayOneBadgeAutoSize,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 0.5.dp),
-                            ) {
-                                Text(
-                                    text = "DayOne",
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        lineHeight = 1.12.em,
-                                        lineHeightStyle = compactLineHeightStyle,
-                                    ),
-                                    color = if (isDarkTheme) NavyDeep else CreamSurface,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                    autoSize = TextAutoSize.StepBased(
-                                        minFontSize = 6.sp,
-                                        maxFontSize = 9.sp,
-                                        stepSize = 0.25.sp,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 1.dp, vertical = 1.dp),
-                                )
-                            }
-                        }
-
-                        displayContent.feedingsLabel?.let { feedingsLabel ->
-                            CalendarMetricLine(
-                                text = feedingsLabel,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                valueWeight = FontWeight.Bold,
-                                unitWeight = FontWeight.Normal,
-                                minFontSize = 7.sp,
-                                maxFontSize = 10.sp,
+                                    .padding(horizontal = 1.dp, vertical = 1.dp),
                             )
                         }
+                    }
 
-                        displayContent.supplementLabel?.let { supplementLabel ->
-                            CalendarMetricLine(
-                                text = supplementLabel,
-                                color = MaterialTheme.dayOneColors.supplement,
-                                valueWeight = FontWeight.Bold,
-                                unitWeight = FontWeight.Normal,
-                                minFontSize = 7.sp,
-                                maxFontSize = 10.sp,
-                            )
-                        }
+                    displayContent.feedingsLabel?.let { feedingsLabel ->
+                        CalendarMetricLine(
+                            text = feedingsLabel,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            valueWeight = FontWeight.Bold,
+                            unitWeight = FontWeight.Normal,
+                            minFontSize = 7.sp,
+                            maxFontSize = 10.sp,
+                        )
+                    }
 
-                        displayContent.supplementPerFeedingLabel?.let { kpiLabel ->
-                            CalendarMetricLine(
-                                text = kpiLabel,
-                                color = MaterialTheme.dayOneColors.supplementPerFeeding,
-                                valueWeight = FontWeight.SemiBold,
-                                unitWeight = FontWeight.Normal,
-                                minFontSize = 5.5.sp,
-                                maxFontSize = 9.sp,
-                                letterSpacing = (-0.2).sp,
-                            )
-                        }
+                    displayContent.supplementLabel?.let { supplementLabel ->
+                        CalendarMetricLine(
+                            text = supplementLabel,
+                            color = MaterialTheme.dayOneColors.supplement,
+                            valueWeight = FontWeight.Bold,
+                            unitWeight = FontWeight.Normal,
+                            minFontSize = 7.sp,
+                            maxFontSize = 10.sp,
+                        )
+                    }
 
-                        displayContent.weightLabel?.let { weightLabel ->
-                            CalendarMetricLine(
-                                text = weightLabel,
-                                color = MaterialTheme.dayOneColors.weight,
-                                valueWeight = FontWeight.Bold,
-                                unitWeight = FontWeight.Normal,
-                                minFontSize = 7.sp,
-                                maxFontSize = 10.sp,
-                            )
-                        }
+                    displayContent.supplementPerFeedingLabel?.let { kpiLabel ->
+                        CalendarMetricLine(
+                            text = kpiLabel,
+                            color = MaterialTheme.dayOneColors.supplementPerFeeding,
+                            valueWeight = FontWeight.SemiBold,
+                            unitWeight = FontWeight.Normal,
+                            minFontSize = 5.5.sp,
+                            maxFontSize = 9.sp,
+                            letterSpacing = (-0.2).sp,
+                        )
+                    }
+
+                    displayContent.weightLabel?.let { weightLabel ->
+                        CalendarMetricLine(
+                            text = weightLabel,
+                            color = MaterialTheme.dayOneColors.weight,
+                            valueWeight = FontWeight.Bold,
+                            unitWeight = FontWeight.Normal,
+                            minFontSize = 7.sp,
+                            maxFontSize = 10.sp,
+                        )
                     }
                 }
             }
@@ -473,29 +519,38 @@ private fun CalendarMetricLine(
     unitWeight: FontWeight = FontWeight.Normal,
     letterSpacing: TextUnit = TextUnit.Unspecified,
 ) {
-    Text(
-        text = styleLeadingMetric(
+    val styledText = remember(text, valueWeight, unitWeight) {
+        styleLeadingMetric(
             text = text,
             valueWeight = valueWeight,
             unitWeight = unitWeight,
-        ),
-        style = TextStyle(
+        )
+    }
+    val textStyle = remember(letterSpacing) {
+        TextStyle(
             fontFamily = FontFamily.SansSerif,
             lineHeight = 1.25.em,
             letterSpacing = letterSpacing,
             fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
             lineHeightStyle = GreekLineHeightStyle,
-        ),
+        )
+    }
+    val autoSize = remember(minFontSize, maxFontSize) {
+        TextAutoSize.StepBased(
+            minFontSize = minFontSize,
+            maxFontSize = maxFontSize,
+            stepSize = 0.5.sp,
+        )
+    }
+    Text(
+        text = styledText,
+        style = textStyle,
         color = color,
         textAlign = TextAlign.Center,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Clip,
-        autoSize = TextAutoSize.StepBased(
-            minFontSize = minFontSize,
-            maxFontSize = maxFontSize,
-            stepSize = 0.25.sp,
-        ),
+        autoSize = autoSize,
         modifier = modifier.fillMaxWidth(),
     )
 }
