@@ -53,7 +53,8 @@ import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.ui.components.AutoSizeSingleLineText
-import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.components.DayOneCancelIconButton
+import com.dayone.app.ui.components.DayOneConfirmIconButton
 import com.dayone.app.ui.theme.performSelectionTick
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
@@ -67,7 +68,6 @@ internal fun FeedingSlotDialog(
     onDismiss: () -> Unit,
     onConfirm: (timeMinutes: Int, type: FeedingType, amountMlRaw: String, note: String) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val initialHour = (initialSlot.timeMinutesOfDay / 60).coerceIn(0, 23)
     val initialMinute = (initialSlot.timeMinutesOfDay % 60).coerceIn(0, 59)
 
@@ -266,30 +266,27 @@ internal fun FeedingSlotDialog(
             }
         },
         confirmButton = {
-            Button(
+            DayOneConfirmIconButton(
                 enabled = isTimeValid,
+                contentDescription = "Αποθήκευση",
+                iconSize = 22.dp,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(width = 56.dp, height = 44.dp),
                 onClick = {
                     val finalHour = parsedHour ?: hour
                     val finalMinute = parsedMinute ?: minute
-                    haptic.performConfirm()
                     onConfirm(finalHour * 60 + finalMinute, selectedType, amountMlRaw, note)
                 },
-            ) {
-                Text(
-                    text = "Αποθήκευση",
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = "Άκυρο",
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            DayOneCancelIconButton(
+                onClick = onDismiss,
+                contentDescription = "Άκυρο",
+                iconSize = 20.dp,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(width = 48.dp, height = 44.dp),
+            )
         },
     )
 

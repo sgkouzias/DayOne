@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,10 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Boy
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Girl
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -60,7 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.BabyGender
 import com.dayone.app.ui.components.AutoSizeSingleLineText
-import com.dayone.app.ui.theme.performConfirm
+import com.dayone.app.ui.components.DayOneConfirmIconButton
 import com.dayone.app.ui.theme.performToggle
 import java.time.Instant
 import java.time.LocalDate
@@ -326,35 +322,16 @@ fun BabyProfileScreen(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Button(
-                    onClick = {
-                        haptic.performConfirm()
-                        onSave()
-                    },
+                DayOneConfirmIconButton(
+                    onClick = onSave,
+                    contentDescription = if (uiState.isOnboarding) "Αποθήκευση & Συνέχεια" else "Αποθήκευση αλλαγών",
                     enabled = !uiState.isSaving && !uiState.isProcessingPhoto,
+                    iconSize = 26.dp,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (uiState.isOnboarding) "Αποθήκευση & Συνέχεια" else "Αποθήκευση αλλαγών",
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
 
                 if (uiState.isOnboarding) {
                     TextButton(

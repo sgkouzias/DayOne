@@ -9,7 +9,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,11 +53,11 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.CompactIconButton
+import com.dayone.app.ui.components.DayOneConfirmIconButton
 import com.dayone.app.ui.components.DayOneFeedbackBanner
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.theme.DayOneMotion
-import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.performSelectionTick
 import com.dayone.app.ui.theme.tabularNumbers
@@ -227,7 +227,7 @@ private fun DayEntryTopBar(
                         haptic.performSelectionTick()
                         onSelectDate(date.minusDays(1))
                     },
-                    width = 26.dp,
+                    width = 28.dp,
                     height = 44.dp,
                 ) {
                     Icon(
@@ -245,27 +245,27 @@ private fun DayEntryTopBar(
                     AutoSizeSingleLineText(
                         text = GreekFormatters.formatFullDate(date),
                         style = MaterialTheme.typography.titleMedium.tabularNumbers().copy(
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             lineHeight = 1.35.em,
-                            letterSpacing = (-0.25).sp,
+                            letterSpacing = (-0.2).sp,
                         ),
                         textAlign = TextAlign.Center,
-                        minFontSize = 8.5.sp,
-                        maxFontSize = 15.sp,
+                        minFontSize = 9.sp,
+                        maxFontSize = 15.5.sp,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     AutoSizeSingleLineText(
                         text = if (date == LocalDate.now()) "Σημερινή καταγραφή" else "Ημερήσια φόρμα",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Normal,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             lineHeight = 1.35.em,
-                            letterSpacing = (-0.15).sp,
+                            letterSpacing = (-0.1).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        minFontSize = 8.sp,
-                        maxFontSize = 11.sp,
+                        minFontSize = 8.5.sp,
+                        maxFontSize = 11.5.sp,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -274,7 +274,7 @@ private fun DayEntryTopBar(
                         haptic.performSelectionTick()
                         onSelectDate(date.plusDays(1))
                     },
-                    width = 26.dp,
+                    width = 28.dp,
                     height = 44.dp,
                 ) {
                     Icon(
@@ -301,24 +301,15 @@ private fun DayEntryTopBar(
                     modifier = Modifier.size(21.dp),
                 )
             }
-            TextButton(
-                onClick = {
-                    haptic.performConfirm()
-                    onSaveRecord()
-                },
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = "Αποθήκευση",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 12.5.sp,
-                        lineHeight = 1.35.em,
-                        letterSpacing = (-0.2).sp,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            DayOneConfirmIconButton(
+                onClick = onSaveRecord,
+                contentDescription = "Αποθήκευση",
+                iconSize = 20.dp,
+                shape = CircleShape,
+                modifier = Modifier
+                    .padding(start = 2.dp, end = 6.dp)
+                    .size(36.dp),
+            )
         },
     )
 }
