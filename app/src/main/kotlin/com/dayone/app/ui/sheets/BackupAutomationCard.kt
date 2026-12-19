@@ -72,8 +72,8 @@ internal fun BackupAutomationCard(
     }
 
     val folderLabel = settings.autoBackupFolderDisplayName
-        ?: settings.autoBackupTreeUri?.let { "Επιλεγμένος φάκελος" }
-        ?: "Δεν επιλέχθηκε φάκελος"
+        ?: settings.autoBackupTreeUri?.let { "Επιλεγμένος" }
+        ?: "Κανένας"
 
     DayOneSectionCard {
         Column(
@@ -209,7 +209,9 @@ internal fun BackupAutomationCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

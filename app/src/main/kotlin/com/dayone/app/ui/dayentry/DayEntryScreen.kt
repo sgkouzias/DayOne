@@ -342,7 +342,7 @@ private fun DayEntryTopBar(
                                 modifier = Modifier.size(12.dp),
                             )
                             AutoSizeSingleLineText(
-                                text = "Μέρα 1η • Ημέρα γέννησης",
+                                text = "Μέρα 1η • Γέννηση",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.5.sp,
@@ -353,6 +353,7 @@ private fun DayEntryTopBar(
                                 textAlign = TextAlign.Center,
                                 minFontSize = 8.5.sp,
                                 maxFontSize = 11.5.sp,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                         }
                     } else {
