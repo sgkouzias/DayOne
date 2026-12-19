@@ -155,25 +155,12 @@ internal fun SelectedDayDetailCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (point.isCarriedForward) {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    } else {
-                        MaterialTheme.dayOneColors.weightContainer
-                    },
+                    color = MaterialTheme.dayOneColors.weightContainer,
                 ) {
-                    val provenanceText = if (point.isCarriedForward && point.sourceDate != null) {
-                        "Από προηγούμενη ζύγιση (${GreekFormatters.formatShortDate(point.sourceDate)})"
-                    } else {
-                        "Πραγματική ζύγιση της ημέρας"
-                    }
                     Text(
-                        text = provenanceText,
+                        text = "Καταγεγραμμένη ζύγιση",
                         style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                        color = if (point.isCarriedForward) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.dayOneColors.onWeightContainer
-                        },
+                        color = MaterialTheme.dayOneColors.onWeightContainer,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }

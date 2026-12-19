@@ -67,32 +67,93 @@ class BuildTimeSeriesUseCaseTest {
         assertEquals(listOf(5f, 0f, 7f), urines.map { it.value })
 
         val weight = useCase(TimeSeriesMetric.WEIGHT, d1, d3, records, null)
-        assertEquals(listOf(3300f, 3300f, 3380f), weight.map { it.value })
-        assertFalse(weight[0].isCarriedForward)
-        assertTrue(weight[1].isCarriedForward)
-        assertEquals(d1, weight[1].sourceDate)
-        assertFalse(weight[2].isCarriedForward)
-        assertEquals(d3, weight[2].sourceDate)
+        assertEquals(listOf(d1, d3), weight.map { it.date })
+        assertEquals(listOf(3300f, 3380f), weight.map { it.value })
+        assertTrue(weight.all { !it.isCarriedForward })
+        assertEquals(d1, weight[0].sourceDate)
+        assertEquals(d3, weight[1].sourceDate)
     }
 
     @Test
-    fun `carries forward weight from prior measurement before start of series`() {
+    fun `weight series returns empty when zero actual measurements exist even with prior weight`() {
         val prior = LocalDate.of(2026, 11, 28)
         val d1 = LocalDate.of(2026, 12, 1)
         val d2 = LocalDate.of(2026, 12, 2)
+        val d3 = LocalDate.of(2026, 12, 3)
+
+        val nonActualOrInvalidRecords = listOf(
+            DayRecord(date = d1, weightGrams = null, isActualWeightMeasurement = false),
+            DayRecord(date = d2, weightGrams = 0f, isActualWeightMeasurement = true),
+            DayRecord(date = d3, weightGrams = 3200f, isActualWeightMeasurement = false),
+        )
 
         val series = useCase(
             metric = TimeSeriesMetric.WEIGHT,
             startDate = d1,
-            endDate = d2,
-            records = emptyList(),
+            endDate = d3,
+            records = nonActualOrInvalidRecords,
             priorActualWeight = WeightDisplay(3150f, isActual = true, measuredOnDate = prior),
         )
 
-        assertEquals(2, series.size)
-        assertEquals(3150f, series[0].value)
-        assertTrue(series[0].isCarriedForward)
-        assertEquals(prior, series[0].sourceDate)
+        assertTrue(series.isEmpty())
+    }
+
+    @Test
+    fun `weight series returns single point when only one actual measurement exists`() {
+        val d1 = LocalDate.of(2026, 12, 1)
+        val d5 = LocalDate.of(2026, 12, 5)
+        val d10 = LocalDate.of(2026, 12, 10)
+
+        val series = useCase(
+            metric = TimeSeriesMetric.WEIGHT,
+            startDate = d1,
+            endDate = d10,
+            records = listOf(
+                DayRecord(date = d5, weightGrams = 3420f, isActualWeightMeasurement = true),
+                DayRecord(date = d1, urineCount = 4),
+            ),
+            priorActualWeight = WeightDisplay(3100f, isActual = true, measuredOnDate = d1.minusDays(5)),
+        )
+
+        assertEquals(1, series.size)
+        assertEquals(d5, series[0].date)
+        assertEquals(3420f, series[0].value)
+        assertFalse(series[0].isCarriedForward)
+        assertEquals(d5, series[0].sourceDate)
+        assertTrue(series[0].hasRecord)
+    }
+
+    @Test
+    fun `weight series keeps only actual positive measurements sorted chronologically with gaps`() {
+        val d1 = LocalDate.of(2026, 12, 1)
+        val d3 = LocalDate.of(2026, 12, 3)
+        val d4 = LocalDate.of(2026, 12, 4)
+        val d6 = LocalDate.of(2026, 12, 6)
+        val d8 = LocalDate.of(2026, 12, 8)
+        val outOfRangeBefore = LocalDate.of(2026, 11, 29)
+        val outOfRangeAfter = LocalDate.of(2026, 12, 12)
+
+        val records = listOf(
+            DayRecord(date = d8, weightGrams = 3550f, isActualWeightMeasurement = true),
+            DayRecord(date = outOfRangeBefore, weightGrams = 3000f, isActualWeightMeasurement = true),
+            DayRecord(date = d4, weightGrams = -100f, isActualWeightMeasurement = true),
+            DayRecord(date = d6, weightGrams = 3400f, isActualWeightMeasurement = false),
+            DayRecord(date = d1, weightGrams = 3200f, isActualWeightMeasurement = true),
+            DayRecord(date = d3, weightGrams = 3310f, isActualWeightMeasurement = true),
+            DayRecord(date = outOfRangeAfter, weightGrams = 3700f, isActualWeightMeasurement = true),
+        )
+
+        val series = useCase(
+            metric = TimeSeriesMetric.WEIGHT,
+            startDate = d1,
+            endDate = d8,
+            records = records,
+            priorActualWeight = WeightDisplay(3000f, isActual = true, measuredOnDate = outOfRangeBefore),
+        )
+
+        assertEquals(listOf(d1, d3, d8), series.map { it.date })
+        assertEquals(listOf(3200f, 3310f, 3550f), series.map { it.value })
+        assertTrue(series.all { !it.isCarriedForward && it.hasRecord })
     }
 
     @Test
@@ -123,9 +184,7 @@ class BuildTimeSeriesUseCaseTest {
             records = emptyList(),
             priorActualWeight = null,
         )
-        assertEquals(28, emptyWeight.size)
-        assertTrue(emptyWeight.all { it.value == null })
-        assertNull(emptyWeight.first().sourceDate)
+        assertTrue(emptyWeight.isEmpty())
     }
 
     @Test

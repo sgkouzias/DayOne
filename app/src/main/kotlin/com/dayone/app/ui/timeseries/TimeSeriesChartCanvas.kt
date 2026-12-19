@@ -17,8 +17,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextLayoutResult
@@ -63,7 +61,6 @@ fun TimeSeriesChartCanvas(
         animationSpec = DayOneMotion.mediumTween(),
         label = "chart_metric_color",
     )
-    val surfaceColor = MaterialTheme.colorScheme.surface
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val cursorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
@@ -235,21 +232,17 @@ fun TimeSeriesChartCanvas(
             }
         }
 
-        // 4. Connecting line segments (solid vs dashed for carried-forward weight)
-        val dashedEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f)
+        // 4. Connecting line segments (drawn only when >= 2 consecutive points exist)
         for (i in 0 until points.lastIndex) {
             val c1 = coords[i] ?: continue
             val c2 = coords[i + 1] ?: continue
-            val p2 = points[i + 1]
-            val isCarriedSegment = metric == TimeSeriesMetric.WEIGHT && p2.isCarriedForward
 
             drawLine(
-                color = if (isCarriedSegment) primaryColor.copy(alpha = 0.65f) else primaryColor,
+                color = primaryColor,
                 start = c1,
                 end = c2,
                 strokeWidth = 2.6.dp.toPx(),
                 cap = StrokeCap.Round,
-                pathEffect = if (isCarriedSegment) dashedEffect else null,
             )
         }
 
@@ -269,17 +262,15 @@ fun TimeSeriesChartCanvas(
             )
         }
 
-        // 6. Data point markers (filled for actual, hollow for carried-forward weight)
+        // 6. Data point markers (solid dots for recorded values)
         val dotRadius = if (points.size > 20) 3.4.dp.toPx() else 4.5.dp.toPx()
         coords.forEachIndexed { index, center ->
             if (center == null) return@forEachIndexed
-            val point = points[index]
             val proximity = if (hasValidSelection) {
                 (1f - abs(index - animatedCursorIndex)).coerceIn(0f, 1f)
             } else {
                 0f
             }
-            val isCarried = metric == TimeSeriesMetric.WEIGHT && point.isCarriedForward
 
             if (proximity > 0.02f) {
                 drawCircle(
@@ -289,25 +280,11 @@ fun TimeSeriesChartCanvas(
                 )
             }
 
-            if (isCarried) {
-                drawCircle(
-                    color = surfaceColor,
-                    radius = dotRadius,
-                    center = center,
-                )
-                drawCircle(
-                    color = primaryColor,
-                    radius = dotRadius,
-                    center = center,
-                    style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round),
-                )
-            } else {
-                drawCircle(
-                    color = primaryColor,
-                    radius = dotRadius * (1f + 0.28f * proximity),
-                    center = center,
-                )
-            }
+            drawCircle(
+                color = primaryColor,
+                radius = dotRadius * (1f + 0.28f * proximity),
+                center = center,
+            )
         }
     }
 }

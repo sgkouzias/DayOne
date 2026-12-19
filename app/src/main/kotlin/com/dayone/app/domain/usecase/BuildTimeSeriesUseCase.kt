@@ -7,17 +7,22 @@ import com.dayone.app.domain.model.WeightDisplay
 import java.time.LocalDate
 
 /**
- * Builds a contiguous daily [TimeSeriesPoint] series for [TimeSeriesMetric] over a date window,
- * carrying forward prior weight measurements when charting weight.
+ * Builds [TimeSeriesPoint] series for [TimeSeriesMetric] over a date window.
+ *
+ * For [TimeSeriesMetric.WEIGHT], only actual recorded weight measurements (`isActualWeightMeasurement == true`
+ * and positive finite `weightGrams`) inside `[startDate, endDate]` are emitted—without carry-forward,
+ * synthetic points, or intermediate empty-day gaps. All other metrics emit one point per calendar day.
  */
 class BuildTimeSeriesUseCase(
+    @Suppress("unused")
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
 ) {
 
     /**
-     * Generates one [TimeSeriesPoint] per calendar day in `[startDate, endDate]`.
+     * Generates a [TimeSeriesPoint] series for `[startDate, endDate]`.
      *
-     * Returns an empty list if [endDate] precedes [startDate].
+     * Returns an empty list if [endDate] precedes [startDate] or if charting weight with no actual
+     * measurements in range.
      */
     operator fun invoke(
         metric: TimeSeriesMetric,
@@ -28,17 +33,30 @@ class BuildTimeSeriesUseCase(
     ): List<TimeSeriesPoint> {
         if (endDate.isBefore(startDate)) return emptyList()
 
-        val dates = buildDateRange(startDate, endDate)
         val recordsByDate = records.associateBy { it.date }
-        val resolvedWeights = if (metric == TimeSeriesMetric.WEIGHT) {
-            resolveWeightCarryForward.resolveSeries(
-                dates = dates,
-                recordsByDate = recordsByDate,
-                priorActualWeight = priorActualWeight,
-            )
-        } else {
-            emptyMap()
+        if (metric == TimeSeriesMetric.WEIGHT) {
+            return recordsByDate.values
+                .asSequence()
+                .filter { record ->
+                    !record.date.isBefore(startDate) &&
+                        !record.date.isAfter(endDate) &&
+                        record.isActualWeightMeasurement &&
+                        record.weightGrams?.let { it.isFinite() && it > 0f } == true
+                }
+                .sortedBy { it.date }
+                .map { record ->
+                    TimeSeriesPoint(
+                        date = record.date,
+                        value = record.weightGrams,
+                        isCarriedForward = false,
+                        sourceDate = record.date,
+                        hasRecord = true,
+                    )
+                }
+                .toList()
         }
+
+        val dates = buildDateRange(startDate, endDate)
 
         return dates.map { date ->
             val record = recordsByDate[date]
@@ -50,16 +68,7 @@ class BuildTimeSeriesUseCase(
                     hasRecord = hasRecord,
                 )
 
-                TimeSeriesMetric.WEIGHT -> {
-                    val weight = resolvedWeights[date]
-                    TimeSeriesPoint(
-                        date = date,
-                        value = weight?.grams,
-                        isCarriedForward = weight != null && !weight.isActual,
-                        sourceDate = weight?.measuredOnDate,
-                        hasRecord = hasRecord,
-                    )
-                }
+                TimeSeriesMetric.WEIGHT -> error("Handled above")
 
                 TimeSeriesMetric.SUPPLEMENT_ML -> TimeSeriesPoint(
                     date = date,

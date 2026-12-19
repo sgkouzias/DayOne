@@ -70,15 +70,14 @@ class TimeSeriesViewModel(
             val (startDate, endDate) = resolveDateWindow(range, month, LocalDate.now())
             combine(
                 repository.observeRecordsInRange(startDate, endDate),
-                repository.observeLatestActualWeightBefore(startDate),
                 selectedPointIndex,
-            ) { records, priorWeight, explicitIndex ->
+            ) { records, explicitIndex ->
                 val points = buildTimeSeries(
                     metric = metric,
                     startDate = startDate,
                     endDate = endDate,
                     records = records,
-                    priorActualWeight = priorWeight,
+                    priorActualWeight = null,
                 )
                 val resolvedIndex = when {
                     points.isEmpty() -> null
@@ -111,6 +110,7 @@ class TimeSeriesViewModel(
         )
 
     fun onSelectMetric(metric: TimeSeriesMetric) {
+        selectedPointIndex.value = null
         selectedMetric.value = metric
     }
 
@@ -151,16 +151,15 @@ class TimeSeriesViewModel(
 
         return when (metric) {
             TimeSeriesMetric.WEIGHT -> {
-                val nonNullValues = points.mapNotNull { it.value }
-                val actualCount = points.count { it.value != null && !it.isCarriedForward }
-                if (nonNullValues.isEmpty()) {
+                val actualValues = points.mapNotNull { it.value }
+                if (actualValues.isEmpty()) {
                     MetricSummaryStats(actualMeasurementsCount = 0)
                 } else {
                     MetricSummaryStats(
-                        minValue = nonNullValues.minOrNull(),
-                        maxValue = nonNullValues.maxOrNull(),
-                        averageValue = nonNullValues.average().toFloat(),
-                        actualMeasurementsCount = actualCount,
+                        minValue = actualValues.minOrNull(),
+                        maxValue = actualValues.maxOrNull(),
+                        averageValue = actualValues.average().toFloat(),
+                        actualMeasurementsCount = actualValues.size,
                     )
                 }
             }
