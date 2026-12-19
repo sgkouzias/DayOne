@@ -6,6 +6,8 @@
 
 Offline-first εφαρμογή Android (Kotlin / Jetpack Compose / Material 3) αποκλειστικά στα Ελληνικά για την καθημερινή παρακολούθηση νεογνού από την πρώτη ημέρα (`applicationId = "gr.meraproti.app"`, πρώην `DayOne` / `com.dayone.app`): θηλασμοί, συμπλήρωμα γάλακτος, πάνες, βάρος, διαδραστικά γραφήματα χρονοσειρών και κοινοποιήσιμες συνόψεις.
 
+Η εφαρμογή είναι **100% offline-first**: δεν διαθέτει cloud backend, λογαριασμούς χρήστη ή cloud sync, και **δεν ζητά δικαιώματα `INTERNET` ούτε `POST_NOTIFICATIONS`** στο `AndroidManifest.xml` (ή στο merged manifest).
+
 ## Βασικές Λειτουργίες
 
 - **Μηνιαίο Ημερολόγιο (`CalendarScreen`)**:
@@ -14,6 +16,7 @@ Offline-first εφαρμογή Android (Kotlin / Jetpack Compose / Material 3) �
   - Δυναμικό chip **«Σήμερα»** στην κεφαλίδα του μήνα, το οποίο εμφανίζεται μόνο όταν ο χρήστης περιηγείται εκτός τρέχοντος μήνα.
   - Πολλαπλή επιλογή ημερών (παρατεταμένο πάτημα + σύρσιμο) για υπολογισμό και κοινοποίηση σύνοψης επιλεγμένων ημερών.
   - Κάρτα μηνιαίας σύνοψης με στατιστικά, τελευταίο βάρος, μεταβολή βάρους (`Δ`) και εξαγωγή κειμένου.
+  - Διακριτικό, μη-μπλοκαριστικό banner υπενθύμισης αντιγράφου ασφαλείας εντός εφαρμογής (όταν είναι ενεργό και έχει παρέλθει το επιλεγμένο διάστημα).
 - **Ημερήσια Καταγραφή (`DayEntryScreen`)**:
   - Διαχείριση χρονικών διαστημάτων ταΐσματος (`BREAST`, `SUPPLEMENT`, `MIXED`) με σημειώσεις και αυτόματο υπολογισμό ημερήσιου συμπληρώματος.
   - Μονογραμμική παράγωγη ένδειξη μητρικού θηλασμού (`✓` / `✕`) και συμπαγές badge «Σύνολο συμπληρώματος» στο ίδιο `Row`.
@@ -25,53 +28,83 @@ Offline-first εφαρμογή Android (Kotlin / Jetpack Compose / Material 3) �
   - Επιλογή χρονικού εύρους (`7 ημ.`, `14 ημ.`, `30 ημ.`, `Μήνας`) και λεπτομέρειες επιλεγμένου σημείου.
 - **Προφίλ Νεογνού (`BabyProfileScreen`)**:
   - Onboarding και επεξεργασία στοιχείων νεογνού (όνομα, φύλο, ημερομηνία γέννησης, τοπική φωτογραφία προφίλ, ειδοποιήσεις ρεκόρ).
-- **Εξαγωγή, Ενημέρωση Ιστορικού & Πλήρης Διαγραφή (`GoogleSheetsSyncScreen`)**:
-  - Χειροκίνητη, πλήρως τοπική (offline-first) εξαγωγή και εισαγωγή ιστορικού σε μορφή CSV (με προστασία CSV formula injection) καθώς και XLSX συμβατή με Google Sheets, με προεπισκόπηση αλλαγών και επιλογή στρατηγικής (`Merge/Upsert` ή `Replace All`) — χωρίς cloud backend, σύνδεση λογαριασμού ή αυτόματο background sync.
-  - **Πλήρης διαγραφή / reset δεδομένων** από το UI με διπλή επιβεβαίωση (δεύτερος διάλογος με υποχρεωτικό πλαίσιο αποδοχής), η οποία διαγράφει όλες τις ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, τις τοπικές φωτογραφίες (`baby_photos/`), τη cache avatar και τα τοπικά αρχεία εξαγωγής (`exports/`).
+- **Εξαγωγή, Ενημέρωση Ιστορικού, Backup & Πλήρης Διαγραφή (`GoogleSheetsSyncScreen`)**:
+  - Χειροκίνητη, πλήρως τοπική εξαγωγή και εισαγωγή σε `.xlsx` (συμβατή με Google Sheets), `.csv` (με προστασία CSV formula injection) και πλήρες πακέτο `.zip` (`history.xlsx`, `profile_settings.json`, προαιρετικά `baby_photo.jpg`).
+  - Προεπισκόπηση εισαγωγής πριν από κάθε αλλαγή, με επιλογή στρατηγικής (`Merge/Upsert` ή `Replace All`) και — για `.zip` — ξεκάθαρη επιλογή επαναφοράς προφίλ, ρυθμίσεων και φωτογραφίας.
+  - Προαιρετική υπενθύμιση backup **μόνο εντός εφαρμογής** και προαιρετικό αυτόματο τοπικό `.zip` backup μέσω Storage Access Framework (`OpenDocumentTree` + `WorkManager`).
+  - **Πλήρης διαγραφή / reset δεδομένων** από το UI με διπλή επιβεβαίωση (δεύτερος διάλογος με υποχρεωτικό πλαίσιο αποδοχής), η οποία διαγράφει όλες τις ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, τις τοπικές φωτογραφίες (`baby_photos/`), τη cache avatar και τα τοπικά αρχεία εξαγωγής (`exports/`), καθαρίζει τα timestamps/σφάλματα backup και ακυρώνει τυχόν προγραμματισμένο auto-backup.
 - **Θέμα & UX**:
   - Ζεστή οργανική παλέτα (φωτεινό & νυχτερινό θέμα με συμμόρφωση WCAG AA).
   - Ελληνική τυπογραφία με σταθερά πλάτη αριθμών (`tnum`), `DayOneMotion` και `DayOneHaptics`.
 
-## Μετάβαση από το παλιό `com.dayone.app`
+## Migration & Αναβαθμίσεις
 
-Η εφαρμογή **Μέρα Πρώτη** χρησιμοποιεί νέο `applicationId = "gr.meraproti.app"` (με `FileProvider` authority `gr.meraproti.app.fileprovider`), ώστε να εγκαθίσταται ως ανεξάρτητη εφαρμογή Android. Δεν υπάρχει cloud backend ή αυτόματος συγχρονισμός. Για μετάβαση από την παλαιότερη έκδοση `com.dayone.app`:
-1. Ανοίξτε την παλιά εφαρμογή (`com.dayone.app`) → **Εξαγωγή & Ενημέρωση ιστορικού** → κάντε εξαγωγή σε **XLSX** ή **CSV** και αποθηκεύστε το αρχείο στη συσκευή σας.
-2. Εγκαταστήστε τη **Μέρα Πρώτη** (`gr.meraproti.app`).
-3. Συμπληρώστε ξανά το προφίλ νεογνού (όνομα, φύλο, ημερομηνία γέννησης και προαιρετικά φωτογραφία).
-4. Μεταβείτε στην **Εξαγωγή & Ενημέρωση ιστορικού** → επιλέξτε το αρχείο CSV/XLSX → επιβεβαιώστε την εισαγωγή (`Merge/Upsert` ή `Replace All`).
+### 1. Αυτόματη τοπική αναβάθμιση (Room schema migrations)
+Όταν εγκαθίσταται νεότερη έκδοση της **Μέρας Πρώτης** με το **ίδιο `applicationId` (`gr.meraproti.app`) και το ίδιο κλειδί υπογραφής**, η βάση δεδομένων `dayone.db` αναβαθμίζεται αυτόματα επί τόπου μέσω των δηλωμένων Room migrations (`v1 → v5`: `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`), διατηρώντας όλες τις τοπικές καταγραφές, τα διαστήματα ταΐσματος και το προφίλ νεογνού.
 
-## Εύρος Εξαγωγής / Backup & Απόρρητο
+### 2. Χειροκίνητη μετανάστευση (αλλαγή `applicationId`, συσκευής ή κλειδιού υπογραφής)
+Επειδή η εφαρμογή δεν χρησιμοποιεί cloud sync, η μεταφορά δεδομένων από την παλαιότερη έκδοση `com.dayone.app`, από άλλη συσκευή ή κατά την αλλαγή κλειδιού υπογραφής γίνεται με την παρακάτω ροή:
+1. **Export**: Ανοίξτε την παλιά εγκατάσταση → **Εξαγωγή & Ενημέρωση ιστορικού** → κάντε εξαγωγή σε **`.zip`** (από τη **Μέρα Πρώτη**, για πλήρες αντίγραφο) ή σε **`.xlsx` / `.csv`** (από το παλιό `com.dayone.app`, για το ιστορικό και τα ταΐσματα) και αποθηκεύστε το αρχείο εκτός φακέλου εφαρμογής.
+2. **Εγκατάσταση**: Εγκαταστήστε τη **Μέρα Πρώτη** (`gr.meraproti.app`).
+3. **Import με προεπισκόπηση**: Μεταβείτε στην **Εξαγωγή & Ενημέρωση ιστορικού** → επιλέξτε το αρχείο `.zip`, `.xlsx` ή `.csv` → ελέγξτε την προεπισκόπηση, επιλέξτε στρατηγική (`Merge/Upsert` ή `Replace All`) και — αν πρόκειται για `.zip` — επιλέξτε αν θέλετε επαναφορά προφίλ, ρυθμίσεων και φωτογραφίας (για `.xlsx`/`.csv` συμπληρώστε ξανά το προφίλ νεογνού).
+4. **Έλεγχος**: Επαληθεύστε τις ημερήσιες καταγραφές, τις ζυγίσεις, τα διαστήματα ταΐσματος και το προφίλ πριν διαγράψετε την παλιά εγκατάσταση.
 
-- **Τι περιλαμβάνει το export (CSV/XLSX)**:
+### 3. Σύγκρουση υπογραφής (`debug` vs `release` / διαφορετικό keystore)
+Το Android **δεν επιτρέπει** εγκατάσταση-αναβάθμιση επί τόπου όταν το `applicationId` είναι ίδιο (`gr.meraproti.app`) αλλά το κλειδί υπογραφής διαφέρει (π.χ. μετάβαση από CI `debug` APK σε τοπικά υπογεγραμμένο `release` APK ή αλλαγή keystore). Σε αυτή την περίπτωση απαιτείται:
+1. Πλήρες **Export** (κατά προτίμηση σε `.zip`).
+2. **Απεγκατάσταση** της υπάρχουσας εφαρμογής.
+3. **Εγκατάσταση** του νέου APK.
+4. **Import με προεπισκόπηση** και **έλεγχος** των δεδομένων.
+
+## Backup, Υπενθυμίσεις & Εύρος Δεδομένων
+
+### Τι περιλαμβάνει κάθε μορφή αρχείου
+- **Χειροκίνητο `.xlsx` / `.csv` (ιστορικό μόνο)**:
   - Όλες τις ημερήσιες καταγραφές (`Ημερήσια_Σύνοψη`: ημερομηνία, μητρικός θηλασμός, πλήθος θηλασμών, σύνολο συμπληρώματος, πάνες, βάρος, ένδειξη πραγματικής ζύγισης, KPI `ml/θηλ.`).
   - Όλα τα χρονικά διαστήματα ταΐσματος (`Χρονικά_Διαστήματα_Ταΐσματος`: ημερομηνία, αύξων αριθμός, ώρα έναρξης, συμπλήρωμα `ml`, τύπος/σημείωση).
-- **Τι ΔΕΝ περιλαμβάνει το export (CSV/XLSX)**:
-  - Προφίλ νεογνού (όνομα, φύλο, ημερομηνία γέννησης).
-  - Τοπική φωτογραφία προφίλ (`baby_photos/`).
-  - Ρυθμίσεις εφαρμογής (π.χ. ειδοποιήσεις ιστορικών ρεκόρ, επιλογή φωτεινού/νυχτερινού θέματος).
-- **Πολιτική Android Auto Backup**: Επειδή η εφαρμογή είναι αυστηρά offline-first και διαχειρίζεται ευαίσθητα δεδομένα φροντίδας νεογνού, έχει οριστεί `android:allowBackup="false"` στο `AndroidManifest.xml`, σε συνδυασμό με τα `backup_rules.xml` (API 26–30) και `data_extraction_rules.xml` (API 31+, τόσο για `<cloud-backup>` όσο και για `<device-transfer>`). Έτσι εξαιρούνται ρητά η βάση Room (`dayone.db`), οι τοπικές φωτογραφίες (`baby_photos/`), τα εξαγόμενα αρχεία (`exports/`) και τα `sharedpref` από αυτόματα cloud backups και μεταφορές συσκευής.
+  - **Δεν περιλαμβάνει** προφίλ νεογνού, τοπική φωτογραφία ή ρυθμίσεις εφαρμογής.
+- **Πλήρες πακέτο `.zip` (`meraproti_backup_YYYY-MM-DD_HHmm.zip`)**:
+  - `history.xlsx` — ακριβώς το ίδιο περιεχόμενο με τη χειροκίνητη εξαγωγή `.xlsx`.
+  - `profile_settings.json` — προφίλ νεογνού (χωρίς τοπικές διαδρομές συσκευής), ρυθμίσεις υπενθύμισης/auto-backup και `backupSchemaVersion: 1`.
+  - `baby_photo.jpg` — περιλαμβάνεται **μόνο** όταν υπάρχει αποθηκευμένη φωτογραφία προφίλ.
+  - Διατίθεται τόσο χειροκίνητα (**«Πλήρες αντίγραφο (.zip)»**) όσο και μέσω του αυτόματου SAF backup.
+
+### Περιοδική υπενθύμιση εντός εφαρμογής (χωρίς notifications)
+- Προαιρετική (default απενεργοποιημένη), με επιλογή διαστήματος **`7` / `14` / `30` ημερών**.
+- Εμφανίζει διακριτικό, μη-μπλοκαριστικό banner στην οθόνη **«Εξαγωγή & Ενημέρωση ιστορικού»** και ήπια στην αρχική οθόνη ημερολογίου όταν `now - lastBackupEpochMs >= reminderIntervalDays` (ή δεν υπάρχει ακόμη backup).
+- Περιλαμβάνει άμεσο κουμπί **«Εξαγωγή τώρα»** και προσωρινή απόκρυψη / snooze 24 ωρών (**«Αργότερα»**).
+- Δεν χρησιμοποιεί ειδοποιήσεις συστήματος ούτε `POST_NOTIFICATIONS`.
+
+### Αυτόματο τοπικό backup μέσω SAF (`OpenDocumentTree` + `WorkManager`)
+- Ο χρήστης επιλέγει τοπικό φάκελο μέσω `ActivityResultContracts.OpenDocumentTree()` με μόνιμη άδεια read/write (`takePersistableUriPermission`).
+- Ένας offline περιοδικός worker (`WorkManager`, διάστημα `7` / `14` / `30` ημερών, χωρίς network constraint, με `requiresStorageNotLow = true`) δημιουργεί `meraproti_backup_YYYY-MM-DD_HHmm.zip` **μόνο όταν** `lastDataChangeEpochMs > lastBackupEpochMs` (ή δεν υπάρχει προηγούμενο backup).
+- Υπάρχει επίσης άμεση χειροκίνητη εκτέλεση (**«Backup τώρα»**) από την κάρτα «Υπενθύμιση & Αυτόματο Backup».
+- **Rotation**: διατηρούνται έως τα **5 πιο πρόσφατα** αρχεία `meraproti_backup_*.zip` (τυχόν άσχετα αρχεία στον φάκελο αγνοούνται).
+- Σε διαγραφή φακέλου, ανάκληση άδειας ή σφάλμα I/O, το μήνυμα καταγράφεται στο `lastAutoBackupError` και εμφανίζεται ως ήπια προειδοποίηση στο UI χωρίς crash.
+- Η κατάσταση/ρυθμίσεις backup (`lastBackupEpochMs`, `lastDataChangeEpochMs`, `reminderEnabled`, `reminderIntervalDays`, `reminderSnoozedUntilEpochMs`, `autoBackupEnabled`, `autoBackupTreeUri`, `autoBackupFolderDisplayName`, `autoBackupIntervalDays`, `lastAutoBackupError`) αποθηκεύονται τοπικά μέσω **Preferences DataStore** (`backup_settings`).
+
+### Επαναφορά & Πολιτική Android Auto Backup
+- Η ενότητα **«Ενημέρωση ιστορικού»** υποστηρίζει επιλογή **`.zip`**, **`.xlsx`** και **`.csv`** με όριο μεγέθους εισαγωγής `25 MB` (και αυστηρούς ελέγχους αποσυμπίεσης/path traversal για `.zip`).
+- Για **`android:allowBackup="false"`**: επειδή η εφαρμογή είναι αυστηρά offline-first και διαχειρίζεται ευαίσθητα δεδομένα φροντίδας νεογνού, έχει οριστεί `android:allowBackup="false"` στο `AndroidManifest.xml`, σε συνδυασμό με τα `backup_rules.xml` (API 26–30) και `data_extraction_rules.xml` (API 31+, τόσο για `<cloud-backup>` όσο και για `<device-transfer>`). Έτσι εξαιρούνται ρητά η βάση Room (`dayone.db`), οι τοπικές φωτογραφίες (`baby_photos/`), τα εξαγόμενα αρχεία (`exports/`) και τα `sharedpref` από αυτόματα cloud backups και μεταφορές συσκευής.
 
 ## Αρχιτεκτονική
 
-Η εφαρμογή ακολουθεί καθαρή διαστρωματωμένη αρχιτεκτονική (MVVM + Use Cases + Repository). Το `applicationId` είναι `gr.meraproti.app`, ενώ το εσωτερικό Kotlin `namespace` διατηρείται ως `com.dayone.app` για συμβατότητα με τα εξαγόμενα Room schemas της Φάσης 1:
+Η εφαρμογή ακολουθεί καθαρή διαστρωματωμένη αρχιτεκτονική (MVVM + Use Cases + Repository). Το `applicationId` είναι `gr.meraproti.app` (με `FileProvider` authority `gr.meraproti.app.fileprovider`), ενώ το εσωτερικό Kotlin `namespace` διατηρείται ως `com.dayone.app` για συμβατότητα με τα εξαγόμενα Room schemas `1.json`–`5.json`:
 
 ```text
 app/src/main/kotlin/com/dayone/app/
 ├── domain/
+│   ├── backup/        # BackupModels, BackupReminderPolicy, BackupJsonCodec, BackupZipCodec, interfaces
 │   ├── model/         # Μοντέλα domain (DayRecord, FeedingSlot, BabyProfile, TimeSeries κ.ά.)
 │   ├── formatter/     # Ελληνικοί μορφοποιητές (τίτλος νεογνού, βάρος, KPI, κοινοποίηση)
 │   ├── repository/    # Διεπαφή DayOneRepository
-│   ├── sheets/        # Modular spreadsheet codec:
-│   │   ├── GoogleSheetsCodec.kt             # Δημόσια πρόσοψη (exportToXlsx, exportToCsv, parse)
-│   │   ├── GoogleSheetsCsvCodec.kt          # CSV encoder/decoder + formula neutralization
-│   │   ├── GoogleSheetsXlsxCodec.kt         # XLSX ZIP/OOXML encoder/decoder (XXE-hardened)
-│   │   ├── GoogleSheetsValidationHelpers.kt # Schema matching, parsing & domain bounds
-│   │   └── GoogleSheetsModels.kt            # Μοντέλα & GoogleSheetsSchema
+│   ├── sheets/        # Modular spreadsheet codec (GoogleSheetsCodec, CSV, XLSX, validation, models)
 │   ├── storage/       # Διεπαφές BabyPhotoStore & ExportFileCleaner
-│   ├── usecase/       # Επιχειρησιακή λογική (βάρος, δέλτα, χρονοσειρές, ρεκόρ, σύνοψη, reset)
+│   ├── usecase/       # Επιχειρησιακή λογική (βάρος, δέλτα, χρονοσειρές, ρεκόρ, σύνοψη, backup zip, reset)
 │   └── validation/    # Κανόνες εγκυρότητας εισόδου
 ├── data/
-│   ├── local/         # Room Database (v5, migrations 1→5), DAO, Entities, διαχείριση αρχείων
+│   ├── backup/        # DataStoreBackupSettingsStore, SafBackupStorage, AutoBackupExecutor/Worker, WorkManager scheduler
+│   ├── local/         # Room Database (v5, migrations 1→5), DAO, Entities, διαχείριση αρχείων & φωτογραφιών
 │   ├── mapper/        # Μετατροπές Room Entities <-> Domain Models
 │   └── repository/    # Υλοποίηση DayOneRepositoryImpl
 ├── di/
@@ -81,9 +114,9 @@ app/src/main/kotlin/com/dayone/app/
     ├── dayentry/      # DayEntryScreen, διάλογος ταΐσματος, ενότητες βάρους/πανών, ViewModel
     ├── timeseries/    # TimeSeriesScreen, καμβάς γραφήματος, ViewModel
     ├── profile/       # BabyProfileScreen, ViewModel
-    ├── sheets/        # GoogleSheetsSyncScreen (export/import & reset), ViewModel
-    ├── welcome/       # WelcomeScreen (με το νέο λογότυπο «Μέρα Πρώτη»)
-    ├── components/    # Κοινά UI components (BabyAvatar, DayOneSectionCard, AutoSizeSingleLineText κ.ά.)
+    ├── sheets/        # GoogleSheetsSyncScreen, BackupAutomationCard, ImportPreviewCard, ViewModel
+    ├── welcome/       # WelcomeScreen (με το λογότυπο «Μέρα Πρώτη»)
+    ├── components/    # Κοινά UI components (BabyAvatar, BackupReminderBanner, DayOneSectionCard κ.ά.)
     ├── navigation/    # DayOneRoute
     └── theme/         # Χρώματα, τυπογραφία, κίνηση (DayOneMotion) και απτική αντίδραση
 ```
@@ -95,10 +128,11 @@ app/src/main/kotlin/com/dayone/app/
 - **SDK**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`
 - **UI**: Jetpack Compose (BOM `2026.03.01`), Material 3, Material Icons Extended
 - **Βάση Δεδομένων**: Room `2.8.4` (KSP, exported schemas `1.json`–`5.json`)
+- **Αποθήκευση Ρυθμίσεων & Auto-Backup**: DataStore Preferences `1.1.4`, DocumentFile `1.0.1`, WorkManager `2.10.0`
 - **Ασύγχρονη εκτέλεση**: Kotlin Coroutines & Flow (`StateFlow`)
 - **Δοκιμές**: JUnit 4, `kotlinx-coroutines-test`, Room `MigrationTestHelper`, Compose UI Testing (`androidTest`)
 
-## Build, Release Readiness & Δοκιμές
+## Release Build, Υπογραφή & CI
 
 ```bash
 # Εκτέλεση όλων των unit tests
@@ -120,9 +154,8 @@ app/src/main/kotlin/com/dayone/app/
 ./gradlew assembleRelease
 ```
 
-### Release Signing (GitHub Secrets / Environment Variables)
-
-Κανένα keystore ή κλειδί υπογραφής δεν αποθηκεύεται στο αποθετήριο. Το `app/build.gradle.kts` διαβάζει προαιρετικά τις παρακάτω μεταβλητές περιβάλλοντος (ή GitHub Actions Secrets σε release workflow) για υπογεγραμμένα `release` builds:
+### Τοπικό Keystore & GitHub Secrets
+**Κανένα keystore ή κλειδί υπογραφής δεν αποθηκεύεται στο αποθετήριο** (διατηρήστε το `.jks` / `.keystore` εκτός του repo και κρατήστε ασφαλές αντίγραφο). Το `app/build.gradle.kts` διαβάζει προαιρετικά τις παρακάτω μεταβλητές περιβάλλοντος / GitHub Secrets για υπογεγραμμένα `release` builds:
 
 - `MERAPROTI_KEYSTORE_PATH`: απόλυτη διαδρομή προς το αρχείο `.jks` / `.keystore`
 - `MERAPROTI_KEYSTORE_PASSWORD`: κωδικός του keystore
@@ -131,18 +164,14 @@ app/src/main/kotlin/com/dayone/app/
 
 Αν λείπουν οι μεταβλητές, το `./gradlew assembleRelease` ολοκληρώνεται ως ανυπόγραφο minified APK για επαλήθευση R8/ProGuard.
 
-### CI Build & Λήψη Debug APK (GitHub Actions)
-
-Το workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) εκτελεί αυτόματα:
-1. `./gradlew testDebugUnitTest` (με artifact **`meraproti-unit-test-report`**)
+### CI Build & Λήψη Artifacts (GitHub Actions)
+Το workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) (**Build & Verify Μέρα Πρώτη**) εκτελείται σε `push` / `pull_request` στον κλάδο `main` και χειροκίνητα (`workflow_dispatch`):
+1. `./gradlew testDebugUnitTest` → artifact **`meraproti-unit-test-report`** (14 ημέρες)
 2. `./gradlew compileDebugAndroidTestKotlin` (επιβεβαίωση μεταγλώττισης των `androidTest` suites)
-3. `./gradlew lintDebug` (report-only, με artifact **`meraproti-lint-report`**)
-4. `./gradlew assembleDebug` (με artifact **`meraproti-debug-apk`**)
+3. `./gradlew lintDebug` (report-only) → artifact **`meraproti-lint-report`** (14 ημέρες)
+4. `./gradlew assembleDebug` → artifact **`meraproti-debug-apk`** (30 ημέρες)
 
-Για να κατεβάσετε το έτοιμο debug APK:
-1. Ανοίξτε την καρτέλα **Actions** του αποθετηρίου στο GitHub.
-2. Επιλέξτε το πιο πρόσφατο επιτυχημένο run του **Build & Verify Μέρα Πρώτη**.
-3. Κατεβάστε το artifact **`meraproti-debug-apk`** από την ενότητα **Artifacts** (διατηρείται για 30 ημέρες).
+Για λήψη του έτοιμου debug APK: ανοίξτε την καρτέλα **Actions** του αποθετηρίου στο GitHub → επιλέξτε το πιο πρόσφατο επιτυχημένο run του **Build & Verify Μέρα Πρώτη** → κατεβάστε το artifact **`meraproti-debug-apk`** από την ενότητα **Artifacts**. Το υφιστάμενο CI workflow παράγει `debug` APK (όχι υπογεγραμμένο `release`).
 
 ## License & Attribution
 
