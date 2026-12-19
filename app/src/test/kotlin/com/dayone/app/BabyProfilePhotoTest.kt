@@ -209,4 +209,8 @@ private class FakeBabyPhotoStore(
     override suspend fun cleanupUnusedPhotos(activePhotoPath: String?) {
         storedPaths.retainAll { it == activePhotoPath }
     }
+
+    override suspend fun deleteAllPhotos() {
+        storedPaths.clear()
+    }
 }

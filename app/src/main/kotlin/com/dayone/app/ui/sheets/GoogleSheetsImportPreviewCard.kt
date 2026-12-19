@@ -34,6 +34,10 @@ import com.dayone.app.ui.theme.performConfirm
 import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 
+/**
+ * Displays a summary of a parsed `.xlsx`/`.csv` import along with `MERGE_UPSERT` / `REPLACE_ALL`
+ * strategy selectors before committing changes to Room.
+ */
 @Composable
 internal fun ImportPreviewCard(
     fileName: String,

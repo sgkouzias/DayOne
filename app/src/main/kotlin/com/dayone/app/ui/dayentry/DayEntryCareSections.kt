@@ -58,6 +58,10 @@ import com.dayone.app.ui.theme.performToggle
 import com.dayone.app.ui.theme.styleLeadingMetric
 import com.dayone.app.ui.theme.tabularNumbers
 
+/**
+ * Displays derived single-line breast-milk status (`✓` / `✕`), compact daily supplement total
+ * badge on the same [Row], and optional per-feeding supplement KPI summary.
+ */
 @Composable
 internal fun MilkAndSupplementSection(
     hasBreastMilk: Boolean,

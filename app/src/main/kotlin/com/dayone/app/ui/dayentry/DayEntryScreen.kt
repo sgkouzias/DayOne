@@ -203,7 +203,7 @@ fun DayEntryScreen(
     if (showShareDialog) {
         SummaryShareDialog(
             title = "Σύνοψη ημέρας",
-            shareSubject = "DayOne • Σύνοψη ${GreekFormatters.formatShortDate(uiState.date)}",
+            shareSubject = "Μέρα Πρώτη • Σύνοψη ${GreekFormatters.formatShortDate(uiState.date)}",
             summaryText = uiState.shareSummaryText,
             boldLineCount = 2,
             onDismiss = { showShareDialog = false },

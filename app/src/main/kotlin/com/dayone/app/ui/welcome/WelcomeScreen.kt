@@ -62,6 +62,10 @@ import com.dayone.app.ui.theme.NightBackground
 import com.dayone.app.ui.theme.NightSurfaceHigh
 import com.dayone.app.ui.theme.SunGold
 
+/**
+ * Initial landing screen showcasing the Μέρα Πρώτη logo artwork and primary entry actions for the
+ * monthly calendar, today's daily record, and baby profile settings.
+ */
 @Composable
 fun WelcomeScreen(
     isDarkTheme: Boolean,

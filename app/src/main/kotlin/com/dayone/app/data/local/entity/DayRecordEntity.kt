@@ -3,6 +3,10 @@ package com.dayone.app.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Room entity storing daily diaper counts, weight measurements, and derived feeding totals keyed
+ * by ISO-8601 [date].
+ */
 @Entity(tableName = "day_records")
 data class DayRecordEntity(
     @PrimaryKey

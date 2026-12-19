@@ -14,6 +14,7 @@ import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
 import com.dayone.app.domain.usecase.DetectHistoricalRecordsUseCase
 import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
 import com.dayone.app.domain.validation.DayOneValidator
@@ -70,5 +71,13 @@ class AppContainer(context: Context) {
 
     val googleSheetsFileManager: GoogleSheetsFileManager by lazy {
         GoogleSheetsFileManager(context.applicationContext)
+    }
+
+    val resetAllDataUseCase: ResetAllDataUseCase by lazy {
+        ResetAllDataUseCase(
+            repository = repository,
+            photoStore = babyPhotoStore,
+            exportFileCleaner = googleSheetsFileManager,
+        )
     }
 }

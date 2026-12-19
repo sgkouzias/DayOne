@@ -31,6 +31,8 @@ interface DayOneRepository {
     suspend fun addFeedingSlot(slot: FeedingSlot): Long
     suspend fun updateFeedingSlot(slot: FeedingSlot)
     suspend fun deleteFeedingSlot(slotId: Long)
+    /** Permanently deletes all daily records, feeding slots, and the stored baby profile. */
+    suspend fun clearAllData()
 }
 
 /**

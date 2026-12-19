@@ -1,0 +1,195 @@
+package com.dayone.app
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dayone.app.data.local.DayOneDatabase
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Verifies Room schema migrations from version 1 through version 5 using exported JSON schemas
+ * and [MigrationTestHelper].
+ */
+@RunWith(AndroidJUnit4::class)
+class DayOneMigrationTest {
+
+    @get:Rule
+    val helper: MigrationTestHelper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        DayOneDatabase::class.java,
+    )
+
+    @Test
+    fun migrate1To2_createsBabyProfileTableAndPreservesRecords() {
+        helper.createDatabase(TEST_DB_NAME, 1).apply {
+            execSQL(
+                """
+                INSERT INTO `day_records`
+                (`date`, `hasBreastMilk`, `supplementMl`, `urineCount`, `stoolCount`, `weightGrams`, `isActualWeightMeasurement`)
+                VALUES ('2026-12-10', 1, 60, 5, 2, 3300.0, 1)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB_NAME, 2, true, DayOneDatabase.MIGRATION_1_2)
+        db.query("SELECT date, supplementMl, urineCount, stoolCount, weightGrams FROM day_records").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("2026-12-10", cursor.getString(0))
+            assertEquals(60, cursor.getInt(1))
+            assertEquals(5, cursor.getInt(2))
+            assertEquals(2, cursor.getInt(3))
+            assertEquals(3300f, cursor.getFloat(4), 0.01f)
+        }
+        db.query("SELECT COUNT(*) FROM baby_profile").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(0, cursor.getInt(0))
+        }
+        db.close()
+    }
+
+    @Test
+    fun migrate2To3_addsNullablePhotoPathColumn() {
+        helper.createDatabase(TEST_DB_NAME, 2).apply {
+            execSQL(
+                """
+                INSERT INTO `baby_profile`
+                (`id`, `name`, `gender`, `birthDate`, `isOnboardingCompleted`)
+                VALUES (1, 'Μαρία', 'GIRL', '2026-12-01', 1)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB_NAME, 3, true, DayOneDatabase.MIGRATION_2_3)
+        db.query("SELECT name, photoPath FROM baby_profile WHERE id = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Μαρία", cursor.getString(0))
+            assertTrue(cursor.isNull(1))
+        }
+        db.close()
+    }
+
+    @Test
+    fun migrate3To4_addsRecordAlertsEnabledDefaultingToTrue() {
+        helper.createDatabase(TEST_DB_NAME, 3).apply {
+            execSQL(
+                """
+                INSERT INTO `baby_profile`
+                (`id`, `name`, `gender`, `birthDate`, `isOnboardingCompleted`, `photoPath`)
+                VALUES (1, 'Νίκος', 'BOY', '2026-12-02', 1, '/tmp/photo.jpg')
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB_NAME, 4, true, DayOneDatabase.MIGRATION_3_4)
+        db.query("SELECT name, photoPath, recordAlertsEnabled FROM baby_profile WHERE id = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Νίκος", cursor.getString(0))
+            assertEquals("/tmp/photo.jpg", cursor.getString(1))
+            assertEquals(1, cursor.getInt(2))
+        }
+        db.close()
+    }
+
+    @Test
+    fun migrate4To5_backfillsSupplementPerFeedingKpi() {
+        helper.createDatabase(TEST_DB_NAME, 4).apply {
+            execSQL(
+                """
+                INSERT INTO `day_records`
+                (`date`, `hasBreastMilk`, `supplementMl`, `urineCount`, `stoolCount`, `weightGrams`, `isActualWeightMeasurement`)
+                VALUES ('2026-12-10', 1, 90, 5, 2, 3400.0, 1)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO `day_records`
+                (`date`, `hasBreastMilk`, `supplementMl`, `urineCount`, `stoolCount`, `weightGrams`, `isActualWeightMeasurement`)
+                VALUES ('2026-12-11', 1, 0, 4, 1, NULL, 0)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO `feeding_slots`
+                (`dayDate`, `timeMinutesOfDay`, `feedingType`, `amountMl`, `note`, `orderIndex`)
+                VALUES
+                    ('2026-12-10', 480, 'BREAST', NULL, '', 0),
+                    ('2026-12-10', 600, 'SUPPLEMENT', 90, '', 1),
+                    ('2026-12-11', 480, 'BREAST', NULL, '', 0)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB_NAME, 5, true, DayOneDatabase.MIGRATION_4_5)
+        db.query("SELECT date, supplementPerFeedingMl FROM day_records ORDER BY date ASC").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("2026-12-10", cursor.getString(0))
+            assertEquals(45.0, cursor.getDouble(1), 0.01)
+
+            assertTrue(cursor.moveToNext())
+            assertEquals("2026-12-11", cursor.getString(0))
+            assertTrue(cursor.isNull(1))
+        }
+        db.close()
+    }
+
+    @Test
+    fun migrateAll_1To5_preservesDataAndOpensWithRoom() {
+        helper.createDatabase(TEST_DB_NAME_ALL, 1).apply {
+            execSQL(
+                """
+                INSERT INTO `day_records`
+                (`date`, `hasBreastMilk`, `supplementMl`, `urineCount`, `stoolCount`, `weightGrams`, `isActualWeightMeasurement`)
+                VALUES ('2026-12-12', 1, 120, 6, 3, 3500.0, 1)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO `feeding_slots`
+                (`dayDate`, `timeMinutesOfDay`, `feedingType`, `amountMl`, `note`, `orderIndex`)
+                VALUES
+                    ('2026-12-12', 360, 'MIXED', 60, 'πρωί', 0),
+                    ('2026-12-12', 540, 'SUPPLEMENT', 60, 'μεσημέρι', 1)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        Room.databaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            DayOneDatabase::class.java,
+            TEST_DB_NAME_ALL,
+        )
+            .addMigrations(
+                DayOneDatabase.MIGRATION_1_2,
+                DayOneDatabase.MIGRATION_2_3,
+                DayOneDatabase.MIGRATION_3_4,
+                DayOneDatabase.MIGRATION_4_5,
+            )
+            .build()
+            .apply {
+                openHelper.writableDatabase.query(
+                    "SELECT date, supplementMl, supplementPerFeedingMl FROM day_records WHERE date = '2026-12-12'",
+                ).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("2026-12-12", cursor.getString(0))
+                    assertEquals(120, cursor.getInt(1))
+                    assertEquals(60.0, cursor.getDouble(2), 0.01)
+                }
+                close()
+            }
+    }
+
+    private companion object {
+        const val TEST_DB_NAME = "meraproti-migration-test"
+        const val TEST_DB_NAME_ALL = "meraproti-migration-all-test"
+    }
+}

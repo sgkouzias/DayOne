@@ -106,6 +106,11 @@ class FakeDayOneRepository : DayOneRepository {
         recordsState.value = current
     }
 
+    override suspend fun clearAllData() {
+        recordsState.value = emptyMap()
+        babyProfileState.value = null
+    }
+
     private fun findLatestActualWeightBefore(
         map: Map<LocalDate, DayRecord>,
         date: LocalDate,

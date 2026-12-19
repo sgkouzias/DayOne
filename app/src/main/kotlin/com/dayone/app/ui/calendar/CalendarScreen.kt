@@ -197,7 +197,7 @@ fun CalendarScreen(
         if (selectedSummaryText != null) {
             SummaryShareDialog(
                 title = "Σύνοψη επιλεγμένων",
-                shareSubject = "DayOne • ${uiState.selectedDatesLabel}",
+                shareSubject = "Μέρα Πρώτη • ${uiState.selectedDatesLabel}",
                 summaryText = selectedSummaryText,
                 boldLineCount = 2,
                 onDismiss = { showSelectedSummaryDialog = false },
@@ -256,7 +256,7 @@ private fun CalendarTopBar(
                                     fontWeight = FontWeight.ExtraBold,
                                 ),
                             ) {
-                                append("Day")
+                                append("Μέρα ")
                             }
                             withStyle(
                                 SpanStyle(
@@ -264,15 +264,16 @@ private fun CalendarTopBar(
                                     fontWeight = FontWeight.ExtraBold,
                                 ),
                             ) {
-                                append("One")
+                                append("Πρώτη")
                             }
                         }
                     }
-                    Text(
+                    AutoSizeSingleLineText(
                         text = brandTitle,
                         style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        softWrap = false,
+                        minFontSize = 15.sp,
+                        maxFontSize = 20.sp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     AutoSizeSingleLineText(
                         text = calendarSubtitle,

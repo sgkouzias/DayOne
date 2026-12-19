@@ -41,6 +41,10 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+/**
+ * Interactive Compose [Canvas] line chart supporting tap and horizontal-drag point scrubbing with
+ * Greek axis formatting and tabular numerals.
+ */
 @Composable
 fun TimeSeriesChartCanvas(
     points: List<TimeSeriesPoint>,

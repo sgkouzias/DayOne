@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.dayone.app.domain.sheets.SheetsFileFormat
+import com.dayone.app.domain.storage.ExportFileCleaner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -21,9 +22,13 @@ data class ExportedSheetsFile(
     val displayName: String,
 )
 
+/**
+ * Manages app-private spreadsheet export files, `FileProvider` sharing intents, and bounded import
+ * reads for `.xlsx` and `.csv` backups.
+ */
 class GoogleSheetsFileManager(
     context: Context,
-) {
+) : ExportFileCleaner {
 
     private val appContext = context.applicationContext
     private val exportsDir: File by lazy {
@@ -45,7 +50,7 @@ class GoogleSheetsFileManager(
                 SheetsFileFormat.XLSX -> MIME_XLSX
                 SheetsFileFormat.CSV -> MIME_CSV
             }
-            val fileName = "DayOne_Export_${date}.$extension"
+            val fileName = "MeraProti_Export_${date}.$extension"
             val outFile = File(exportsDir, fileName)
             FileOutputStream(outFile).use { output ->
                 output.write(bytes)
@@ -70,7 +75,7 @@ class GoogleSheetsFileManager(
             type = exported.mimeType
             putExtra(Intent.EXTRA_STREAM, exported.contentUri)
             putExtra(Intent.EXTRA_SUBJECT, exported.displayName)
-            putExtra(Intent.EXTRA_TEXT, "Δεδομένα ιστορικού DayOne")
+            putExtra(Intent.EXTRA_TEXT, "Δεδομένα ιστορικού Μέρα Πρώτη")
             clipData = ClipData.newRawUri(exported.displayName, exported.contentUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -99,6 +104,21 @@ class GoogleSheetsFileManager(
             } ?: error("Δεν ήταν δυνατή η ανάγνωση του επιλεγμένου αρχείου.")
 
             displayName to bytes
+        }
+    }
+
+    override suspend fun clearExportFiles() {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val baseDir = exportsDir.canonicalFile
+                if (!baseDir.exists()) return@runCatching
+                baseDir.listFiles()?.forEach { file ->
+                    val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return@forEach
+                    if (canonical.isFile && canonical.parentFile == baseDir) {
+                        canonical.delete()
+                    }
+                }
+            }
         }
     }
 

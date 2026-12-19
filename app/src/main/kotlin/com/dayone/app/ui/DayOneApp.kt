@@ -29,6 +29,7 @@ import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.model.BabyProfile
 import com.dayone.app.ui.calendar.CalendarScreen
 import com.dayone.app.ui.calendar.CalendarViewModel
+import com.dayone.app.ui.components.clearBabyAvatarCache
 import com.dayone.app.ui.dayentry.DayEntryScreen
 import com.dayone.app.ui.dayentry.DayEntryViewModel
 import com.dayone.app.ui.navigation.DayOneRoute
@@ -303,6 +304,7 @@ private fun DayOneNavHost(
                             factory = GoogleSheetsSyncViewModel.factory(
                                 syncUseCase = container.syncGoogleSheetsUseCase,
                                 fileManager = container.googleSheetsFileManager,
+                                resetAllDataUseCase = container.resetAllDataUseCase,
                             ),
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -321,6 +323,13 @@ private fun DayOneNavHost(
                             onConfirmImport = vm::onConfirmImport,
                             onCancelPendingImport = vm::onCancelPendingImport,
                             onDismissMessages = vm::onDismissMessages,
+                            onResetAllData = {
+                                vm.onResetAllData {
+                                    clearBabyAvatarCache()
+                                    backStack.clear()
+                                    backStack.add(DayOneRoute.BabyProfile(isOnboarding = true))
+                                }
+                            },
                         )
                     }
 

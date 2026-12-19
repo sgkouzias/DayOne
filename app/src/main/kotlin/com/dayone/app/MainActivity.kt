@@ -6,6 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.dayone.app.ui.DayOneApp
 
+/**
+ * Single-activity Compose host enabling edge-to-edge rendering and mounting [DayOneApp].
+ */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -436,4 +436,6 @@ private class InMemoryBabyPhotoStore : BabyPhotoStore {
     override suspend fun deletePhoto(photoPath: String) = Unit
 
     override suspend fun cleanupUnusedPhotos(activePhotoPath: String?) = Unit
+
+    override suspend fun deleteAllPhotos() = Unit
 }

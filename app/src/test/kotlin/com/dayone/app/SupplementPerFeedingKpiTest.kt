@@ -813,4 +813,5 @@ private class NoOpBabyPhotoStore : BabyPhotoStore {
     override suspend fun importPhoto(sourceUriString: String): Result<String> = Result.success("")
     override suspend fun deletePhoto(photoPath: String) = Unit
     override suspend fun cleanupUnusedPhotos(activePhotoPath: String?) = Unit
+    override suspend fun deleteAllPhotos() = Unit
 }

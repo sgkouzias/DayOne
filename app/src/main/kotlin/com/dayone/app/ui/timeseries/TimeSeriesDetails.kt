@@ -50,6 +50,9 @@ import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+/**
+ * Detail card displaying the currently scrubbed [TimeSeriesPoint] with a shortcut to edit that day.
+ */
 @Composable
 internal fun SelectedDayDetailCard(
     metric: TimeSeriesMetric,

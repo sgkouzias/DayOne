@@ -5,6 +5,9 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/**
+ * Room entity representing an individual feeding interval cascading from its parent [DayRecordEntity].
+ */
 @Entity(
     tableName = "feeding_slots",
     foreignKeys = [

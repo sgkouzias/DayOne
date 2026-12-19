@@ -83,4 +83,8 @@ class DayOneRepositoryImpl(
     override suspend fun deleteFeedingSlot(slotId: Long) {
         dao.deleteSlotAndSyncTotal(slotId)
     }
+
+    override suspend fun clearAllData() {
+        dao.clearAllData()
+    }
 }

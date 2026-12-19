@@ -493,7 +493,7 @@ internal fun CalendarDayGridCell(
                                 .padding(horizontal = 0.5.dp),
                         ) {
                             Text(
-                                text = "DayOne",
+                                text = "Μέρα 1η",
                                 style = DayOneBadgeTextStyle,
                                 color = if (isDarkTheme) NavyDeep else CreamSurface,
                                 textAlign = TextAlign.Center,

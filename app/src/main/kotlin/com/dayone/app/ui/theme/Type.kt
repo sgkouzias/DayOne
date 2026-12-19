@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 
+/** OpenType feature tag enabling fixed-width tabular numerals for aligned metrics. */
 const val TABULAR_NUMBERS_FEATURE = "tnum"
 
 val GreekLineHeightStyle = LineHeightStyle(

@@ -143,6 +143,16 @@ interface DayOneDao {
     @Query("DELETE FROM day_records")
     suspend fun deleteAllDayRecords()
 
+    @Query("DELETE FROM baby_profile")
+    suspend fun deleteBabyProfile()
+
+    @Transaction
+    suspend fun clearAllData() {
+        deleteAllFeedingSlots()
+        deleteAllDayRecords()
+        deleteBabyProfile()
+    }
+
     @Transaction
     suspend fun importDayRecordsMerge(records: List<Pair<DayRecordEntity, List<FeedingSlotEntity>>>) {
         for ((dayEntity, slots) in records) {

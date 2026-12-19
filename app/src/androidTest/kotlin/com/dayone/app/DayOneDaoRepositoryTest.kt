@@ -1,0 +1,151 @@
+package com.dayone.app
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dayone.app.data.local.DayOneDatabase
+import com.dayone.app.data.repository.DayOneRepositoryImpl
+import com.dayone.app.domain.model.BabyGender
+import com.dayone.app.domain.model.BabyProfile
+import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.sheets.ImportStrategy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+
+/**
+ * Instrumented Room DAO and [DayOneRepositoryImpl] verification covering profile persistence,
+ * derived feeding aggregates, weight lookups, import strategies, and full data reset.
+ */
+@RunWith(AndroidJUnit4::class)
+class DayOneDaoRepositoryTest {
+
+    private lateinit var database: DayOneDatabase
+    private lateinit var repository: DayOneRepositoryImpl
+
+    @Before
+    fun setUp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        database = Room.inMemoryDatabaseBuilder(context, DayOneDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = DayOneRepositoryImpl(database.dayOneDao())
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun feedingSlotCrud_updatesDerivedBreastMilkSupplementAndKpi() = runTest {
+        val date = LocalDate.of(2026, 12, 15)
+
+        val breastId = repository.addFeedingSlot(
+            FeedingSlot(
+                id = 0L,
+                dayDate = date,
+                timeMinutesOfDay = 8 * 60,
+                feedingType = FeedingType.BREAST,
+                note = "αριστερό",
+            ),
+        )
+        val suppId = repository.addFeedingSlot(
+            FeedingSlot(
+                id = 0L,
+                dayDate = date,
+                timeMinutesOfDay = 11 * 60,
+                feedingType = FeedingType.SUPPLEMENT,
+                amountMl = 60,
+            ),
+        )
+
+        var record = repository.observeDayRecord(date).first()
+        assertNotNull(record)
+        assertTrue(record!!.hasBreastMilk)
+        assertEquals(60, record.supplementMl)
+        assertEquals(30f, record.supplementPerFeedingMl!!, 0.01f)
+
+        repository.updateFeedingSlot(
+            FeedingSlot(
+                id = suppId,
+                dayDate = date,
+                timeMinutesOfDay = 11 * 60,
+                feedingType = FeedingType.SUPPLEMENT,
+                amountMl = 100,
+            ),
+        )
+        record = repository.observeDayRecord(date).first()!!
+        assertEquals(100, record.supplementMl)
+        assertEquals(50f, record.supplementPerFeedingMl!!, 0.01f)
+
+        repository.deleteFeedingSlot(breastId)
+        record = repository.observeDayRecord(date).first()!!
+        assertFalse(record.hasBreastMilk)
+        assertEquals(100, record.supplementMl)
+        assertEquals(100f, record.supplementPerFeedingMl!!, 0.01f)
+    }
+
+    @Test
+    fun latestActualWeightBefore_importStrategies_andClearAllData() = runTest {
+        val d1 = LocalDate.of(2026, 12, 10)
+        val d2 = LocalDate.of(2026, 12, 11)
+        val d3 = LocalDate.of(2026, 12, 12)
+
+        repository.saveBabyProfile(
+            BabyProfile(
+                name = "Ελένη",
+                gender = BabyGender.GIRL,
+                birthDate = d1,
+                isOnboardingCompleted = true,
+            ),
+        )
+        repository.importDayRecords(
+            records = listOf(
+                DayRecord(date = d1, urineCount = 4, stoolCount = 1, weightGrams = 3200f, isActualWeightMeasurement = true),
+                DayRecord(date = d2, urineCount = 5, stoolCount = 2),
+            ),
+            strategy = ImportStrategy.REPLACE_ALL,
+        )
+
+        val priorWeight = repository.getLatestActualWeightBefore(d3)
+        assertNotNull(priorWeight)
+        assertEquals(3200f, priorWeight!!.grams, 0.01f)
+        assertEquals(d1, priorWeight.measuredOnDate)
+
+        // MERGE_UPSERT updates d2 and adds d3 while keeping d1 intact
+        repository.importDayRecords(
+            records = listOf(
+                DayRecord(date = d2, urineCount = 8, stoolCount = 3),
+                DayRecord(date = d3, urineCount = 6, stoolCount = 2),
+            ),
+            strategy = ImportStrategy.MERGE_UPSERT,
+        )
+        val merged = repository.getAllDayRecords()
+        assertEquals(listOf(d1, d2, d3), merged.map { it.date })
+        assertEquals(8, merged[1].urineCount)
+
+        // REPLACE_ALL keeps only incoming rows
+        repository.importDayRecords(
+            records = listOf(DayRecord(date = d3, urineCount = 7, stoolCount = 2)),
+            strategy = ImportStrategy.REPLACE_ALL,
+        )
+        assertEquals(listOf(d3), repository.getAllDayRecords().map { it.date })
+
+        // clearAllData wipes records, slots, and profile
+        repository.clearAllData()
+        assertTrue(repository.getAllDayRecords().isEmpty())
+        assertNull(repository.getBabyProfile())
+    }
+}

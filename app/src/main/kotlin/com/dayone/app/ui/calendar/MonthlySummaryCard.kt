@@ -191,7 +191,7 @@ internal fun MonthlySummaryCard(
     if (showPeriodShareDialog) {
         SummaryShareDialog(
             title = "Σύνοψη μήνα",
-            shareSubject = "DayOne • ${uiState.monthYearLabel}",
+            shareSubject = "Μέρα Πρώτη • ${uiState.monthYearLabel}",
             summaryText = uiState.periodShareSummaryText,
             boldLineCount = 2,
             singleLineIndices = setOf(1),

@@ -2,7 +2,7 @@ package com.dayone.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand colors sampled from the DayOne baby-in-sun logo
+/** Brand palette colors sampled from the Μέρα Πρώτη baby-in-sun artwork. */
 val SunBright = Color(0xFFFFD360)
 val SunGold = Color(0xFFF6C04D)
 val SunAmber = Color(0xFF9C5E06)

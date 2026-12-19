@@ -1,0 +1,508 @@
+package com.dayone.app.domain.sheets
+
+import com.dayone.app.domain.formatter.GREEK_LOCALE
+import com.dayone.app.domain.formatter.formatTimeMinutes
+import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
+import com.dayone.app.domain.model.FeedingType
+import com.dayone.app.domain.model.computeSupplementPerFeedingMl
+import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
+import com.dayone.app.domain.validation.ValidationResult
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Shared schema-matching, table-building, parsing, and domain-validation helpers used by
+ * [GoogleSheetsCodec] for both CSV and XLSX workflows.
+ */
+internal class GoogleSheetsValidationHelpers(
+    private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
+    private val validator: DayOneValidator = DayOneValidator(),
+) {
+
+    /**
+     * Converts sorted [records] into exportable daily-summary and feeding-slot cell matrices,
+     * applying weight carry-forward flags and per-feeding supplement KPIs.
+     */
+    fun buildExportTables(records: List<DayRecord>): Pair<List<List<ExportCell>>, List<List<ExportCell>>> {
+        val sortedRecords = records.sortedBy { it.date }
+        val dates = sortedRecords.map { it.date }
+        val recordsByDate = sortedRecords.associateBy { it.date }
+        val resolvedWeights = resolveWeightCarryForward.resolveSeries(
+            dates = dates,
+            recordsByDate = recordsByDate,
+            priorActualWeight = null,
+        )
+
+        val dailyRows = ArrayList<List<ExportCell>>(sortedRecords.size)
+        val slotRows = ArrayList<List<ExportCell>>()
+
+        for (record in sortedRecords) {
+            val sortedSlots = record.feedingSlots
+                .sortedWith(compareBy<FeedingSlot> { it.timeMinutesOfDay }.thenBy { it.orderIndex }.thenBy { it.id })
+
+            val resolvedWeight = resolvedWeights[record.date]
+            val weightCell = if (resolvedWeight != null) {
+                ExportCell.NumberCell(formatNumber(resolvedWeight.grams))
+            } else {
+                ExportCell.EmptyCell
+            }
+            val actualWeightFlag = when {
+                resolvedWeight == null -> ExportCell.EmptyCell
+                resolvedWeight.isActual -> ExportCell.TextCell("Ναι")
+                else -> ExportCell.TextCell("Όχι")
+            }
+
+            val totalSupplementMl = sortedSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
+            val kpiPerFeeding = computeSupplementPerFeedingMl(totalSupplementMl, sortedSlots.size)
+            val kpiCell = if (kpiPerFeeding != null) {
+                ExportCell.NumberCell(formatNumber(kpiPerFeeding))
+            } else {
+                ExportCell.EmptyCell
+            }
+
+            dailyRows.add(
+                listOf(
+                    ExportCell.TextCell(record.date.toString()),
+                    ExportCell.TextCell(if (record.hasBreastMilk) "Ναι" else "Όχι"),
+                    ExportCell.NumberCell(sortedSlots.size.toString()),
+                    ExportCell.NumberCell(totalSupplementMl.toString()),
+                    ExportCell.NumberCell(record.urineCount.coerceAtLeast(0).toString()),
+                    ExportCell.NumberCell(record.stoolCount.coerceAtLeast(0).toString()),
+                    weightCell,
+                    actualWeightFlag,
+                    kpiCell,
+                ),
+            )
+
+            sortedSlots.forEachIndexed { index, slot ->
+                slotRows.add(
+                    listOf(
+                        ExportCell.TextCell(record.date.toString()),
+                        ExportCell.NumberCell((index + 1).toString()),
+                        ExportCell.TextCell(formatTimeMinutes(slot.timeMinutesOfDay)),
+                        ExportCell.NumberCell((slot.amountMl ?: 0).coerceAtLeast(0).toString()),
+                        ExportCell.TextCell(formatSlotNoteForExport(slot)),
+                    ),
+                )
+            }
+        }
+
+        return dailyRows to slotRows
+    }
+
+    /**
+     * Validates raw table matrices extracted from CSV or XLSX and constructs a [SheetsParseResult].
+     */
+    fun buildValidatedImport(
+        format: SheetsFileFormat,
+        dailyTableRows: List<List<String>>,
+        slotTableRows: List<List<String>>,
+    ): SheetsParseResult {
+        val cleanDaily = dailyTableRows.filter { row -> row.any { it.isNotBlank() } }
+        val cleanSlots = slotTableRows.filter { row -> row.any { it.isNotBlank() } }
+
+        val dailyIndices = cleanDaily.firstOrNull()?.let(::resolveDailyHeaderIndices)
+        if (dailyIndices == null) {
+            return SheetsParseResult.Error(
+                "Οι επικεφαλίδες του πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}» δεν συμφωνούν με το σχήμα: ${GoogleSheetsSchema.REQUIRED_DAILY_SUMMARY_HEADERS.joinToString(", ")}.",
+            )
+        }
+        if (cleanSlots.isEmpty() || !rowMatchesHeaders(cleanSlots.first(), GoogleSheetsSchema.FEEDING_SLOTS_HEADERS)) {
+            return SheetsParseResult.Error(
+                "Οι επικεφαλίδες του πίνακα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}» δεν συμφωνούν με το σχήμα: ${GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(", ")}.",
+            )
+        }
+
+        val parsedSlotsByDate = linkedMapOf<LocalDate, MutableList<ParsedSlotRow>>()
+        for (idx in 1 until cleanSlots.size) {
+            val row = cleanSlots[idx]
+            val rowNum = idx + 1
+            val dateStr = row.getOrElse(0) { "" }.trim()
+            val seqStr = row.getOrElse(1) { "" }.trim()
+            val timeStr = row.getOrElse(2) { "" }.trim()
+            val amountStr = row.getOrElse(3) { "" }.trim()
+            val noteRaw = row.getOrElse(4) { "" }.trim()
+
+            val date = parseFlexibleDate(dateStr)
+                ?: return SheetsParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}» (γραμμή $rowNum).")
+
+            val seqNum = parseNonNegativeInt(seqStr)
+                ?: return SheetsParseResult.Error("Μη έγκυρος αύξων αριθμός «$seqStr» στον πίνακα διαστημάτων (γραμμή $rowNum).")
+            if (seqNum < 1) {
+                return SheetsParseResult.Error("Ο αύξων αριθμός ταΐσματος πρέπει να είναι >= 1 ($date, γραμμή $rowNum).")
+            }
+
+            val timeMinutes = parseFlexibleTimeMinutes(timeStr)
+                ?: return SheetsParseResult.Error("Μη έγκυρη ώρα έναρξης «$timeStr» στον πίνακα διαστημάτων (γραμμή $rowNum, αναμένεται HH:mm).")
+
+            val amountMl = if (amountStr.isBlank()) {
+                0
+            } else {
+                parseNonNegativeInt(amountStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρο ποσό ml «$amountStr» στον πίνακα διαστημάτων (γραμμή $rowNum).")
+            }
+            if (amountMl > DayOneValidator.MAX_SLOT_AMOUNT_ML) {
+                return SheetsParseResult.Error(
+                    "Το ποσό ml «$amountMl» στον πίνακα διαστημάτων υπερβαίνει το όριο των ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml ανά γεύμα (γραμμή $rowNum).",
+                )
+            }
+
+            val (feedingType, noteText) = parseSlotNoteFromImport(noteRaw, amountMl)
+            val slot = FeedingSlot(
+                id = 0L,
+                dayDate = date,
+                timeMinutesOfDay = timeMinutes,
+                feedingType = feedingType,
+                amountMl = amountMl.takeIf { it > 0 },
+                note = noteText,
+                orderIndex = seqNum - 1,
+            )
+            val slotValidation = validator.validateSlotFields(slot)
+            if (slotValidation is ValidationResult.Invalid) {
+                return SheetsParseResult.Error(
+                    validationErrorImportMessage(slotValidation.reason, "γραμμή $rowNum, $date"),
+                )
+            }
+            val list = parsedSlotsByDate.getOrPut(date) { mutableListOf() }
+            list.add(ParsedSlotRow(sequenceNumber = seqNum, slot = slot))
+        }
+
+        val dailyByDate = linkedMapOf<LocalDate, DayRecord>()
+        for (idx in 1 until cleanDaily.size) {
+            val row = cleanDaily[idx]
+            val rowNum = idx + 1
+
+            val dateStr = row.getOrElse(dailyIndices.dateIdx) { "" }.trim()
+            val breastMilkStr = row.getOrElse(dailyIndices.breastMilkIdx) { "" }.trim()
+            val feedCountStr = row.getOrElse(dailyIndices.feedCountIdx) { "" }.trim()
+            val suppSumStr = row.getOrElse(dailyIndices.suppSumIdx) { "" }.trim()
+            val urineStr = row.getOrElse(dailyIndices.urineIdx) { "" }.trim()
+            val stoolStr = row.getOrElse(dailyIndices.stoolIdx) { "" }.trim()
+            val weightStr = row.getOrElse(dailyIndices.weightIdx) { "" }.trim()
+            val actualWeightStr = row.getOrElse(dailyIndices.actualWeightIdx) { "" }.trim()
+
+            val date = parseFlexibleDate(dateStr)
+                ?: return SheetsParseResult.Error("Μη έγκυρη ημερομηνία «$dateStr» στον πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}» (γραμμή $rowNum).")
+
+            if (dailyByDate.containsKey(date)) {
+                return SheetsParseResult.Error("Διπλότυπη ημερομηνία «$date» στον πίνακα «${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}».")
+            }
+
+            // Validated for schema compliance; hasBreastMilk is derived automatically from imported slots.
+            parseGreekBoolean(breastMilkStr)
+                ?: return SheetsParseResult.Error("Μη έγκυρη τιμή «$breastMilkStr» στη στήλη Μητρικός_Θηλασμός (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
+
+            if (feedCountStr.isNotBlank()) {
+                parseNonNegativeInt(feedCountStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρο Πλήθος_Θηλασμών «$feedCountStr» (γραμμή $rowNum).")
+            }
+
+            if (suppSumStr.isNotBlank()) {
+                parseNonNegativeInt(suppSumStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρο Σύνολο_Συμπληρώματος_ml «$suppSumStr» (γραμμή $rowNum).")
+            }
+
+            val urineCount = if (urineStr.isBlank()) {
+                0
+            } else {
+                parseNonNegativeInt(urineStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Ούρηση «$urineStr» (γραμμή $rowNum).")
+            }
+            if (urineCount > DayOneValidator.MAX_DIAPER_COUNT) {
+                return SheetsParseResult.Error(
+                    "Η τιμή Ούρηση «$urineCount» υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα (γραμμή $rowNum).",
+                )
+            }
+
+            val stoolCount = if (stoolStr.isBlank()) {
+                0
+            } else {
+                parseNonNegativeInt(stoolStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Κένωση «$stoolStr» (γραμμή $rowNum).")
+            }
+            if (stoolCount > DayOneValidator.MAX_DIAPER_COUNT) {
+                return SheetsParseResult.Error(
+                    "Η τιμή Κένωση «$stoolCount» υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα (γραμμή $rowNum).",
+                )
+            }
+
+            val parsedWeight = if (weightStr.isBlank()) {
+                null
+            } else {
+                parsePositiveFloat(weightStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρο Βάρος_g «$weightStr» (γραμμή $rowNum, πρέπει να είναι θετικός αριθμός).")
+            }
+            if (parsedWeight != null &&
+                (parsedWeight < DayOneValidator.MIN_WEIGHT_GRAMS || parsedWeight > DayOneValidator.MAX_WEIGHT_GRAMS)
+            ) {
+                return SheetsParseResult.Error(
+                    "Το Βάρος_g «$weightStr» είναι εκτός επιτρεπτού εύρους 500 – 25.000 g (γραμμή $rowNum).",
+                )
+            }
+
+            val isActualWeight = when {
+                actualWeightStr.isBlank() -> false
+                else -> parseGreekBoolean(actualWeightStr)
+                    ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Πραγματική_Ζύγιση «$actualWeightStr» (γραμμή $rowNum, αναμένεται Ναι/Όχι).")
+            }
+
+            if (isActualWeight && parsedWeight == null) {
+                return SheetsParseResult.Error("Δηλώθηκε Πραγματική_Ζύγιση = Ναι χωρίς τιμή βάρους για την ημέρα $date (γραμμή $rowNum).")
+            }
+
+            val slotsForDay = parsedSlotsByDate[date]
+                .orEmpty()
+                .sortedWith(compareBy<ParsedSlotRow> { it.sequenceNumber }.thenBy { it.slot.timeMinutesOfDay })
+                .mapIndexed { slotIdx, item -> item.slot.copy(orderIndex = slotIdx) }
+
+            val dayRecord = DayRecord(
+                date = date,
+                urineCount = urineCount,
+                stoolCount = stoolCount,
+                weightGrams = if (isActualWeight) parsedWeight else null,
+                isActualWeightMeasurement = isActualWeight && parsedWeight != null,
+                feedingSlots = slotsForDay,
+            )
+            val recordValidation = validator.validateDayRecord(dayRecord)
+            if (recordValidation is ValidationResult.Invalid) {
+                return SheetsParseResult.Error(
+                    validationErrorImportMessage(recordValidation.reason, "γραμμή $rowNum, $date"),
+                )
+            }
+            dailyByDate[date] = dayRecord
+        }
+
+        // Handle dates present only in Table 2 by constructing a DayRecord for them safely
+        for ((date, rawSlots) in parsedSlotsByDate) {
+            if (!dailyByDate.containsKey(date)) {
+                val sortedSlots = rawSlots
+                    .sortedWith(compareBy<ParsedSlotRow> { it.sequenceNumber }.thenBy { it.slot.timeMinutesOfDay })
+                    .mapIndexed { slotIdx, item -> item.slot.copy(orderIndex = slotIdx) }
+                val dayRecord = DayRecord(
+                    date = date,
+                    feedingSlots = sortedSlots,
+                )
+                val recordValidation = validator.validateDayRecord(dayRecord)
+                if (recordValidation is ValidationResult.Invalid) {
+                    return SheetsParseResult.Error(
+                        validationErrorImportMessage(recordValidation.reason, date.toString()),
+                    )
+                }
+                dailyByDate[date] = dayRecord
+            }
+        }
+
+        val finalRecords = dailyByDate.values.sortedBy { it.date }
+        if (finalRecords.isEmpty()) {
+            return SheetsParseResult.Error("Δεν βρέθηκαν καταχωρήσεις ημερών για εισαγωγή στο αρχείο.")
+        }
+
+        val totalSlots = finalRecords.sumOf { it.feedingSlots.size }
+        val actualWeights = finalRecords.count { it.isActualWeightMeasurement && it.weightGrams != null }
+
+        return SheetsParseResult.Success(
+            ParsedSheetsImport(
+                format = format,
+                records = finalRecords,
+                totalSlotsCount = totalSlots,
+                actualWeightsCount = actualWeights,
+                minDate = finalRecords.firstOrNull()?.date,
+                maxDate = finalRecords.lastOrNull()?.date,
+            ),
+        )
+    }
+
+    private fun formatSlotNoteForExport(slot: FeedingSlot): String {
+        val typeLabel = when (slot.feedingType) {
+            FeedingType.BREAST -> "Μητρικός"
+            FeedingType.SUPPLEMENT -> "Συμπλήρωμα"
+            FeedingType.MIXED -> "Μικτό"
+        }
+        val cleanNote = slot.note.trim()
+        return if (cleanNote.isBlank()) typeLabel else "$typeLabel | $cleanNote"
+    }
+
+    private fun parseSlotNoteFromImport(rawNote: String, amountMl: Int): Pair<FeedingType, String> {
+        val trimmed = rawNote.trim()
+        if (trimmed.isBlank()) {
+            val inferred = if (amountMl > 0) FeedingType.SUPPLEMENT else FeedingType.BREAST
+            return inferred to ""
+        }
+
+        val parts = trimmed.split('|', limit = 2)
+        val firstToken = parts[0].trim()
+        val parsedType = matchFeedingType(firstToken)
+        if (parsedType != null) {
+            val remainder = if (parts.size > 1) parts[1].trim() else ""
+            return parsedType to remainder
+        }
+
+        val fallbackType = if (amountMl > 0) FeedingType.MIXED else FeedingType.BREAST
+        return fallbackType to trimmed
+    }
+
+    private fun matchFeedingType(token: String): FeedingType? =
+        when (token.lowercase(GREEK_LOCALE)) {
+            "μητρικός", "μητρικος", "breast" -> FeedingType.BREAST
+            "συμπλήρωμα", "συμπληρωμα", "supplement" -> FeedingType.SUPPLEMENT
+            "μικτό", "μικτο", "mixed" -> FeedingType.MIXED
+            else -> null
+        }
+
+    private fun parseFlexibleDate(raw: String): LocalDate? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        try {
+            return LocalDate.parse(trimmed)
+        } catch (_: DateTimeParseException) {
+            // Fall through to serial date check
+        }
+        val serialDouble = trimmed.replace(',', '.').toDoubleOrNull() ?: return null
+        val serialDays = serialDouble.toLong()
+        if (serialDays < 20_000L || serialDays > 100_000L) return null
+        return LocalDate.of(1899, 12, 30).plusDays(serialDays)
+    }
+
+    private fun parseFlexibleTimeMinutes(raw: String): Int? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+
+        val colonMatch = TIME_REGEX.matchEntire(trimmed)
+        if (colonMatch != null) {
+            val hours = colonMatch.groupValues[1].toIntOrNull() ?: return null
+            val minutes = colonMatch.groupValues[2].toIntOrNull() ?: return null
+            if (hours !in 0..23 || minutes !in 0..59) return null
+            return hours * 60 + minutes
+        }
+
+        // Google Sheets / Excel fractional day serial (0.0 .. < 1.0)
+        val fraction = trimmed.replace(',', '.').toDoubleOrNull() ?: return null
+        if (fraction < 0.0 || fraction >= 1.0) return null
+        return (fraction * 1440.0).roundToInt().coerceIn(0, 1439)
+    }
+
+    private fun parseGreekBoolean(raw: String): Boolean? =
+        when (raw.trim().lowercase(GREEK_LOCALE)) {
+            "ναι", "yes", "true", "1" -> true
+            "όχι", "οχι", "no", "false", "0" -> false
+            else -> null
+        }
+
+    private fun parseNonNegativeInt(raw: String): Int? {
+        val trimmed = raw.trim()
+        trimmed.toIntOrNull()?.let { return it.takeIf { v -> v >= 0 } }
+        val asDouble = trimmed.replace(',', '.').toDoubleOrNull() ?: return null
+        if (!asDouble.isFinite() || asDouble < 0.0) return null
+        val rounded = asDouble.roundToInt()
+        return if (abs(asDouble - rounded) < 1e-4) rounded else null
+    }
+
+    private fun parsePositiveFloat(raw: String): Float? {
+        val normalized = raw.trim().replace(',', '.')
+        val value = normalized.toFloatOrNull() ?: return null
+        return if (value.isFinite() && value > 0f) value else null
+    }
+
+    private fun formatNumber(value: Float): String {
+        val rounded = value.roundToInt()
+        return if (abs(value - rounded) < 0.01f) {
+            rounded.toString()
+        } else {
+            String.format(Locale.US, "%.1f", value)
+        }
+    }
+
+    private fun validationErrorImportMessage(error: ValidationError, context: String): String = when (error) {
+        ValidationError.NEGATIVE_URINE_COUNT ->
+            "Μη έγκυρη τιμή Ούρηση: δεν μπορεί να είναι αρνητική ($context)."
+        ValidationError.URINE_COUNT_TOO_HIGH ->
+            "Η τιμή Ούρηση υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα ($context)."
+        ValidationError.NEGATIVE_STOOL_COUNT ->
+            "Μη έγκυρη τιμή Κένωση: δεν μπορεί να είναι αρνητική ($context)."
+        ValidationError.STOOL_COUNT_TOO_HIGH ->
+            "Η τιμή Κένωση υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα ($context)."
+        ValidationError.INVALID_WEIGHT_GRAMS ->
+            "Το Βάρος_g είναι εκτός επιτρεπτού εύρους 500 – 25.000 g ($context)."
+        ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
+            "Τα ml συμπληρώματος δεν μπορούν να είναι αρνητικά ($context)."
+        ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
+            "Τα ml ανά γεύμα υπερβαίνουν το όριο των ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml ($context)."
+        ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH ->
+            "Το ημερήσιο σύνολο συμπληρώματος υπερβαίνει το όριο των ${DayOneValidator.MAX_DAILY_SUPPLEMENT_ML} ml ($context)."
+        ValidationError.INVALID_TIME_MINUTES ->
+            "Μη έγκυρη ώρα έναρξης στον πίνακα διαστημάτων ($context)."
+    }
+
+    companion object {
+        private val TIME_REGEX = Regex("^(\\d{1,2}):(\\d{2})(?::\\d{2})?$")
+        private val OPTIONAL_KPI_HEADER_ALIASES = setOf(
+            GoogleSheetsSchema.KPI_SUPPLEMENT_PER_FEEDING_HEADER.lowercase(GREEK_LOCALE),
+            "συμπλήρωμα_ανά_θηλασμό",
+            "συμπληρωμα_ανα_θηλασμο_ml",
+            "συμπληρωμα_ανα_θηλασμο",
+            "συμπλήρωμα ανά θηλασμό",
+            "kpi",
+            "supplement_per_feeding",
+            "supplement_per_feeding_ml",
+        )
+
+        /** Resolves required daily-summary header indices, tolerating optional KPI column variants. */
+        fun resolveDailyHeaderIndices(row: List<String>): DailyHeaderIndices? {
+            val headerMap = linkedMapOf<String, Int>()
+            row.forEachIndexed { idx, raw ->
+                val trimmed = raw.trim()
+                if (trimmed.isNotEmpty() && !headerMap.containsKey(trimmed)) {
+                    headerMap[trimmed] = idx
+                }
+            }
+            val req = GoogleSheetsSchema.REQUIRED_DAILY_SUMMARY_HEADERS
+            val dateIdx = headerMap[req[0]] ?: return null
+            val breastMilkIdx = headerMap[req[1]] ?: return null
+            val feedCountIdx = headerMap[req[2]] ?: return null
+            val suppSumIdx = headerMap[req[3]] ?: return null
+            val urineIdx = headerMap[req[4]] ?: return null
+            val stoolIdx = headerMap[req[5]] ?: return null
+            val weightIdx = headerMap[req[6]] ?: return null
+            val actualWeightIdx = headerMap[req[7]] ?: return null
+
+            val kpiIdx = row.indexOfFirst { cell ->
+                val normalized = cell.trim().lowercase(GREEK_LOCALE)
+                normalized in OPTIONAL_KPI_HEADER_ALIASES
+            }.takeIf { it >= 0 }
+
+            return DailyHeaderIndices(
+                dateIdx = dateIdx,
+                breastMilkIdx = breastMilkIdx,
+                feedCountIdx = feedCountIdx,
+                suppSumIdx = suppSumIdx,
+                urineIdx = urineIdx,
+                stoolIdx = stoolIdx,
+                weightIdx = weightIdx,
+                actualWeightIdx = actualWeightIdx,
+                kpiIdx = kpiIdx,
+            )
+        }
+
+        /** Checks whether the leading cells of [row] exactly match [expectedHeaders]. */
+        fun rowMatchesHeaders(row: List<String>, expectedHeaders: List<String>): Boolean {
+            if (row.size < expectedHeaders.size) return false
+            return expectedHeaders.indices.all { i ->
+                row[i].trim() == expectedHeaders[i]
+            }
+        }
+
+        /** Returns `true` when [row] is blank or holds a single bracketed section marker (`[...]`). */
+        fun isSectionMarkerOrBlank(row: List<String>): Boolean {
+            val nonBlank = row.filter { it.isNotBlank() }
+            if (nonBlank.isEmpty()) return true
+            val first = nonBlank.first().trim()
+            return nonBlank.size == 1 && first.startsWith("[") && first.endsWith("]")
+        }
+    }
+}

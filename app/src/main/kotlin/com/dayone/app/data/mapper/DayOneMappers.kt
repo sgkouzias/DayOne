@@ -12,6 +12,7 @@ import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.WeightDisplay
 import java.time.LocalDate
 
+/** Maps a joined [DayRecordWithSlots] database relation to a sorted domain [DayRecord]. */
 fun DayRecordWithSlots.toDomain(): DayRecord {
     val sortedSlots = slots
         .map { it.toDomain() }

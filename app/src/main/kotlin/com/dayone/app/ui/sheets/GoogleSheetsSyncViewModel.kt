@@ -10,6 +10,7 @@ import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.ParsedSheetsImport
 import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.domain.sheets.SheetsParseResult
+import com.dayone.app.domain.usecase.ResetAllDataUseCase
 import com.dayone.app.domain.usecase.SyncGoogleSheetsUseCase
 import com.dayone.app.ui.util.singleViewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,7 @@ data class GoogleSheetsSyncUiState(
 class GoogleSheetsSyncViewModel(
     private val syncUseCase: SyncGoogleSheetsUseCase,
     private val fileManager: GoogleSheetsFileManager,
+    private val resetAllDataUseCase: ResetAllDataUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GoogleSheetsSyncUiState())
@@ -197,6 +199,41 @@ class GoogleSheetsSyncViewModel(
         }
     }
 
+    /** Permanently deletes all local database rows, profile photos, and cached export files. */
+    fun onResetAllData(onResetCompleted: () -> Unit) {
+        if (_uiState.value.isWorking) return
+
+        _uiState.update { it.copy(isWorking = true, statusMessage = null, errorMessage = null) }
+        viewModelScope.launch {
+            runCatching {
+                resetAllDataUseCase()
+            }.fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isWorking = false,
+                            currentDaysCount = 0,
+                            currentSlotsCount = 0,
+                            pendingImport = null,
+                            pendingFileName = null,
+                            statusMessage = null,
+                            errorMessage = null,
+                        )
+                    }
+                    onResetCompleted()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isWorking = false,
+                            errorMessage = "Αποτυχία διαγραφής δεδομένων: ${err.message ?: "άγνωστο σφάλμα"}.",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
     fun onDismissMessages() {
         _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
     }
@@ -205,8 +242,9 @@ class GoogleSheetsSyncViewModel(
         fun factory(
             syncUseCase: SyncGoogleSheetsUseCase,
             fileManager: GoogleSheetsFileManager,
+            resetAllDataUseCase: ResetAllDataUseCase,
         ): ViewModelProvider.Factory = singleViewModelFactory {
-            GoogleSheetsSyncViewModel(syncUseCase, fileManager)
+            GoogleSheetsSyncViewModel(syncUseCase, fileManager, resetAllDataUseCase)
         }
     }
 }

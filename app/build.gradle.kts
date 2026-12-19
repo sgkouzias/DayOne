@@ -8,17 +8,48 @@ android {
   namespace = "com.dayone.app"
   compileSdk = 36
   defaultConfig {
-    applicationId = "com.dayone.app"
+    applicationId = "gr.meraproti.app"
     minSdk = 26
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  val releaseKeystorePath = System.getenv("MERAPROTI_KEYSTORE_PATH")
+  val releaseKeystorePassword = System.getenv("MERAPROTI_KEYSTORE_PASSWORD")
+  val releaseKeyAlias = System.getenv("MERAPROTI_KEY_ALIAS")
+  val releaseKeyPassword = System.getenv("MERAPROTI_KEY_PASSWORD")
+  val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+    !releaseKeystorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = file(releaseKeystorePath!!)
+        storePassword = releaseKeystorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
   }
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
+    }
+  }
+
+  sourceSets {
+    getByName("androidTest") {
+      assets.directories.add("$projectDir/schemas")
     }
   }
   compileOptions {
@@ -87,8 +118,10 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
 
   // Instrumented tests: jUnit rules and runners
+  androidTestImplementation(libs.androidx.room.testing)
   androidTestImplementation(libs.androidx.test.core)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
+  androidTestImplementation(libs.kotlinx.coroutines.test)
 }

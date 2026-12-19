@@ -1,18 +1,31 @@
 package com.dayone.app.domain.sheets
 
 import com.dayone.app.domain.model.DayRecord
+import com.dayone.app.domain.model.FeedingSlot
 import java.time.LocalDate
 
+/**
+ * Conflict resolution policy applied when importing records from a spreadsheet backup.
+ */
 enum class ImportStrategy {
+    /** Inserts new dates and overwrites matching dates while preserving untouched existing dates. */
     MERGE_UPSERT,
+
+    /** Removes all existing daily records and feeding slots before inserting the imported data. */
     REPLACE_ALL,
 }
 
+/**
+ * Supported spreadsheet backup formats for local offline export and import.
+ */
 enum class SheetsFileFormat {
     XLSX,
     CSV,
 }
 
+/**
+ * Validated import payload returned by [GoogleSheetsCodec.parse] before database persistence.
+ */
 data class ParsedSheetsImport(
     val format: SheetsFileFormat,
     val records: List<DayRecord>,
@@ -22,11 +35,20 @@ data class ParsedSheetsImport(
     val maxDate: LocalDate?,
 )
 
+/**
+ * Outcome of parsing and validating an `.xlsx` or `.csv` spreadsheet byte array.
+ */
 sealed interface SheetsParseResult {
+    /** Successful parse carrying validated [data]. */
     data class Success(val data: ParsedSheetsImport) : SheetsParseResult
+
+    /** Failed parse carrying a localized Greek error [message]. */
     data class Error(val message: String) : SheetsParseResult
 }
 
+/**
+ * Canonical Greek sheet names and column headers shared across CSV and XLSX codecs.
+ */
 object GoogleSheetsSchema {
     const val SHEET_DAILY_SUMMARY = "Ημερήσια_Σύνοψη"
     const val SHEET_FEEDING_SLOTS = "Χρονικά_Διαστήματα_Ταΐσματος"
@@ -53,3 +75,35 @@ object GoogleSheetsSchema {
         "Σημείωση",
     )
 }
+
+/**
+ * Typed cell value emitted by [GoogleSheetsValidationHelpers.buildExportTables] for CSV/XLSX writers.
+ */
+internal sealed interface ExportCell {
+    data class TextCell(val text: String) : ExportCell
+    data class NumberCell(val numericText: String) : ExportCell
+    data object EmptyCell : ExportCell
+}
+
+/**
+ * Resolved column indices for the daily summary header row, supporting optional KPI aliases.
+ */
+internal data class DailyHeaderIndices(
+    val dateIdx: Int,
+    val breastMilkIdx: Int,
+    val feedCountIdx: Int,
+    val suppSumIdx: Int,
+    val urineIdx: Int,
+    val stoolIdx: Int,
+    val weightIdx: Int,
+    val actualWeightIdx: Int,
+    val kpiIdx: Int?,
+)
+
+/**
+ * Parsed feeding-slot row preserving its explicit sequence number for stable ordering.
+ */
+internal data class ParsedSlotRow(
+    val sequenceNumber: Int,
+    val slot: FeedingSlot,
+)

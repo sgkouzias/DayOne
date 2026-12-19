@@ -63,6 +63,9 @@ import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 
+/**
+ * Onboarding welcome banner displaying the sun badge and Greek introduction for Μέρα Πρώτη.
+ */
 @Composable
 internal fun OnboardingHeader() {
     Column(
@@ -86,7 +89,7 @@ internal fun OnboardingHeader() {
             )
         }
         Text(
-            text = "Καλώς ήρθατε στο DayOne",
+            text = "Καλώς ήρθατε στη Μέρα Πρώτη",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
@@ -165,7 +168,7 @@ internal fun TitlePreviewCard(
                             color = if (isDarkTheme) SunGold else SunAmber,
                         ) {
                             Text(
-                                text = "DayOne",
+                                text = "Μέρα Πρώτη",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (isDarkTheme) NavyDeep else CreamSurface,
@@ -384,7 +387,7 @@ internal fun BirthDateSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Ημερομηνία γέννησης (DayOne)",
+            text = "Ημερομηνία γέννησης (Μέρα Πρώτη)",
             style = MaterialTheme.typography.titleMedium,
         )
         Card(
@@ -450,7 +453,7 @@ internal fun BirthDateSection(
                         )
                         Text(
                             text = if (birthDate != null) {
-                                "Θα επισημαίνεται ως DayOne στο ημερολόγιο"
+                                "Θα επισημαίνεται ως Μέρα 1η στο ημερολόγιο"
                             } else {
                                 "Προαιρετικό — πατήστε για επιλογή"
                             },

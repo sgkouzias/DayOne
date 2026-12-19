@@ -3,6 +3,9 @@ package com.dayone.app.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Room entity storing the singleton baby profile row (`id = 1`).
+ */
 @Entity(tableName = "baby_profile")
 data class BabyProfileEntity(
     @PrimaryKey

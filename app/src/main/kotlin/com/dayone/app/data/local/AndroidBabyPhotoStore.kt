@@ -16,6 +16,10 @@ import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.roundToInt
 
+/**
+ * Android implementation of [BabyPhotoStore] that decodes, EXIF-orients, downscales, and persists
+ * baby profile photos as JPEG files inside `filesDir/baby_photos`.
+ */
 class AndroidBabyPhotoStore(
     context: Context,
 ) : BabyPhotoStore {
@@ -75,6 +79,21 @@ class AndroidBabyPhotoStore(
                 baseDir.listFiles()?.forEach { file ->
                     val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return@forEach
                     if (canonical.isFile && canonical != activeCanonical) {
+                        canonical.delete()
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun deleteAllPhotos() {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val baseDir = photosDir.canonicalFile
+                if (!baseDir.exists()) return@runCatching
+                baseDir.listFiles()?.forEach { file ->
+                    val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return@forEach
+                    if (canonical.isFile && canonical.parentFile == baseDir) {
                         canonical.delete()
                     }
                 }

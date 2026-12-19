@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.dayone.app.domain.model.TimeSeriesMetric
 
+/** Light Material 3 color scheme for Μέρα Πρώτη. */
 internal val DayOneLightColorScheme = lightColorScheme(
     primary = SunAmber,
     onPrimary = Color.White,

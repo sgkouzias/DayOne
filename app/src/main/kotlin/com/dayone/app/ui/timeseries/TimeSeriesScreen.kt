@@ -63,6 +63,10 @@ import com.dayone.app.ui.theme.tabularNumbers
 import com.dayone.app.ui.util.GreekFormatters
 import java.time.LocalDate
 
+/**
+ * Interactive analytics screen for exploring feedings, supplement, KPI, weight, and diaper trends
+ * across selectable date ranges (`7 ημ.`, `14 ημ.`, `30 ημ.`, `Μήνας`).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeSeriesScreen(
