@@ -12,6 +12,9 @@ import com.dayone.app.ui.calendar.CalendarDayCell
 import com.dayone.app.ui.calendar.CalendarViewModel
 import com.dayone.app.ui.calendar.buildCalendarCellDisplayContent
 import com.dayone.app.ui.calendar.buildCalendarUiState
+import com.dayone.app.ui.dayentry.DayEntryViewModel
+import com.dayone.app.domain.usecase.ManageFeedingSlotUseCase
+import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.ui.util.GreekFormatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -261,10 +264,91 @@ class CalendarDayOneTest {
         val display = buildCalendarCellDisplayContent(cell)
 
         assertTrue(display.showDayOneBadge)
+        assertEquals(4, display.visibleIndicatorCount)
         assertEquals("2 θηλ.", display.feedingsLabel)
         assertEquals("40ml", display.supplementLabel)
         assertEquals("20ml/θηλ.", display.supplementPerFeedingLabel)
         assertEquals(GreekFormatters.formatWeightKgCompact(3280f), display.weightLabel)
+    }
+
+    @Test
+    fun `hasDayOneInMonth reflects birth month and empty birth date adds zero metric rows`() {
+        val birthDate = LocalDate.of(2026, 12, 10)
+        val profile = BabyProfile(
+            name = "Μαρία",
+            gender = BabyGender.GIRL,
+            birthDate = birthDate,
+            isOnboardingCompleted = true,
+        )
+        val birthMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = LocalDate.of(2026, 12, 14),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertTrue(birthMonthState.hasDayOneInMonth)
+        val birthCellDisplay = birthMonthState.cells.single { it.isDayOne }.displayContent
+        assertTrue(birthCellDisplay.showDayOneBadge)
+        assertEquals(0, birthCellDisplay.visibleIndicatorCount)
+
+        val otherMonthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 11),
+            today = LocalDate.of(2026, 12, 14),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = profile,
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertFalse(otherMonthState.hasDayOneInMonth)
+
+        val noBirthState = buildCalendarUiState(
+            month = YearMonth.of(2026, 12),
+            today = LocalDate.of(2026, 12, 14),
+            records = emptyList(),
+            priorWeight = null,
+            babyProfile = BabyProfile(),
+            resolveWeightCarryForward = resolveWeight,
+        )
+        assertFalse(noBirthState.hasDayOneInMonth)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `DayEntryViewModel marks isBirthDate true only on baby birth date`() {
+        val testDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            runTest(testDispatcher) {
+                val birthDate = LocalDate.of(2026, 12, 10)
+                val repo = FakeDayOneRepository()
+                repo.saveBabyProfile(
+                    BabyProfile(
+                        name = "Ελένη",
+                        gender = BabyGender.GIRL,
+                        birthDate = birthDate,
+                        isOnboardingCompleted = true,
+                    ),
+                )
+                val vm = DayEntryViewModel(
+                    initialDate = birthDate,
+                    repository = repo,
+                    manageFeedingSlot = ManageFeedingSlotUseCase(repo),
+                    saveDayRecord = SaveDayRecordUseCase(repo),
+                    resolveWeightCarryForward = resolveWeight,
+                )
+                assertTrue(vm.uiState.value.isBirthDate)
+
+                vm.onSelectDate(birthDate.plusDays(1))
+                assertFalse(vm.uiState.value.isBirthDate)
+
+                vm.onSelectDate(birthDate)
+                assertTrue(vm.uiState.value.isBirthDate)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

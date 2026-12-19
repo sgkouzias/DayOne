@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Today
@@ -64,8 +65,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.theme.DayOneMotion
+import com.dayone.app.ui.theme.NightSunContainer
 import com.dayone.app.ui.theme.SunAmber
 import com.dayone.app.ui.theme.SunBright
+import com.dayone.app.ui.theme.SunContainer
 import com.dayone.app.ui.theme.dayOneAnimateContentSize
 import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.performSelectionActivate
@@ -348,6 +351,43 @@ internal fun ClassicMonthlyCalendarCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 thickness = 0.75.dp,
             )
+
+            if (uiState.hasDayOneInMonth) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (isDarkTheme) {
+                                NightSunContainer.copy(alpha = 0.35f)
+                            } else {
+                                SunContainer.copy(alpha = 0.35f)
+                            },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (isDarkTheme) SunBright else SunAmber,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "Ημέρα γέννησης",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    thickness = 0.75.dp,
+                )
+            }
 
             val footerBackground by animateColorAsState(
                 targetValue = if (uiState.isSelectionMode) {

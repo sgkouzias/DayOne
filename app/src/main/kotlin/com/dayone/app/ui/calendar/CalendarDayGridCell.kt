@@ -14,13 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -51,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.dayone.app.domain.model.ResolvedDaySummary
-import com.dayone.app.ui.theme.CreamSurface
 import com.dayone.app.ui.theme.DayOneMotion
 import com.dayone.app.ui.theme.GreekLineHeightStyle
 import com.dayone.app.ui.theme.NavyDeep
@@ -104,19 +102,6 @@ private val MetricLineKpiAutoSize = TextAutoSize.StepBased(
     stepSize = 0.5.sp,
 )
 
-private val DayOneBadgeTextStyle = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.ExtraBold,
-    lineHeight = 1.12.em,
-    lineHeightStyle = CompactLineHeightStyle,
-)
-
-private val DayOneBadgeAutoSize = TextAutoSize.StepBased(
-    minFontSize = 6.sp,
-    maxFontSize = 9.sp,
-    stepSize = 0.5.sp,
-)
-
 /**
  * Pre-formatted and pre-styled display content for a single [CalendarDayGridCell].
  */
@@ -139,8 +124,7 @@ data class CalendarCellDisplayContent(
     val styledWeight: AnnotatedString? = weightLabel?.let {
         styleLeadingMetric(text = it, valueWeight = FontWeight.Bold, unitWeight = FontWeight.Normal)
     },
-    val visibleIndicatorCount: Int = (if (showDayOneBadge) 1 else 0) +
-        (if (feedingsLabel != null) 1 else 0) +
+    val visibleIndicatorCount: Int = (if (feedingsLabel != null) 1 else 0) +
         (if (supplementLabel != null) 1 else 0) +
         (if (supplementPerFeedingLabel != null) 1 else 0) +
         (if (weightLabel != null) 1 else 0),
@@ -310,7 +294,7 @@ internal fun CalendarDayGridCell(
     }
 
     val visibleIndicatorCount = displayContent.visibleIndicatorCount
-    val isDenseCell = visibleIndicatorCount >= 5
+    val isDenseCell = visibleIndicatorCount >= 4
 
     Box(
         modifier = modifier
@@ -373,6 +357,31 @@ internal fun CalendarDayGridCell(
             },
         contentAlignment = Alignment.TopCenter,
     ) {
+        if (displayContent.showDayOneBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 2.5.dp, start = 2.5.dp)
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isDarkTheme) {
+                            SunGold.copy(alpha = 0.22f)
+                        } else {
+                            SunAmber.copy(alpha = 0.16f)
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = "Ημέρα γέννησης",
+                    tint = if (isDarkTheme) SunBright else SunAmber,
+                    modifier = Modifier.size(10.dp),
+                )
+            }
+        }
+
         if (!cell.isSelected && (summary.hasBreastMilk || summary.urineCount > 0 || summary.stoolCount > 0)) {
             Box(
                 modifier = Modifier
@@ -484,30 +493,6 @@ internal fun CalendarDayGridCell(
                     verticalArrangement = Arrangement.spacedBy(if (isDenseCell) 1.dp else 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (displayContent.showDayOneBadge) {
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (isDarkTheme) SunGold else SunAmber,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 0.5.dp),
-                        ) {
-                            Text(
-                                text = "Μέρα 1η",
-                                style = DayOneBadgeTextStyle,
-                                color = if (isDarkTheme) NavyDeep else CreamSurface,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip,
-                                autoSize = DayOneBadgeAutoSize,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 1.dp, vertical = 1.dp),
-                            )
-                        }
-                    }
-
                     displayContent.styledFeedings?.let { styledFeedings ->
                         CalendarMetricLine(
                             styledText = styledFeedings,

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +64,8 @@ import com.dayone.app.ui.components.DayOneFeedbackBanner
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.theme.DayOneMotion
+import com.dayone.app.ui.theme.SunAmber
+import com.dayone.app.ui.theme.SunBright
 import com.dayone.app.ui.theme.performSegmentSwitch
 import com.dayone.app.ui.theme.performSelectionTick
 import com.dayone.app.ui.theme.tabularNumbers
@@ -119,6 +123,7 @@ fun DayEntryScreen(
         topBar = {
             DayEntryTopBar(
                 date = uiState.date,
+                isBirthDate = uiState.isBirthDate,
                 hasUnsavedChanges = uiState.hasUnsavedChanges,
                 onBack = { requestNavigation(onBack) },
                 onSelectDate = { date -> requestNavigation { onSelectDate(date) } },
@@ -257,6 +262,7 @@ fun DayEntryScreen(
 @Composable
 private fun DayEntryTopBar(
     date: LocalDate,
+    isBirthDate: Boolean,
     hasUnsavedChanges: Boolean,
     onBack: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
@@ -321,20 +327,50 @@ private fun DayEntryTopBar(
                         maxFontSize = 15.5.sp,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    AutoSizeSingleLineText(
-                        text = if (date == today) "Σημερινή καταγραφή" else "Ημερήσια φόρμα",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 11.5.sp,
-                            lineHeight = 1.35.em,
-                            letterSpacing = (-0.1).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        minFontSize = 8.5.sp,
-                        maxFontSize = 11.5.sp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (isBirthDate) {
+                        val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                        val accentColor = if (isDark) SunBright else SunAmber
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            AutoSizeSingleLineText(
+                                text = "Μέρα 1η • Ημέρα γέννησης",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 1.35.em,
+                                    letterSpacing = (-0.1).sp,
+                                ),
+                                color = accentColor,
+                                textAlign = TextAlign.Center,
+                                minFontSize = 8.5.sp,
+                                maxFontSize = 11.5.sp,
+                            )
+                        }
+                    } else {
+                        AutoSizeSingleLineText(
+                            text = if (date == today) "Σημερινή καταγραφή" else "Ημερήσια φόρμα",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 11.5.sp,
+                                lineHeight = 1.35.em,
+                                letterSpacing = (-0.1).sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            minFontSize = 8.5.sp,
+                            maxFontSize = 11.5.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 CompactIconButton(
                     onClick = {

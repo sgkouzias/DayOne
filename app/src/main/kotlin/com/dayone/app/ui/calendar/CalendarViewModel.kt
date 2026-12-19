@@ -104,6 +104,9 @@ data class CalendarUiState(
     val showTodayAction: Boolean
         get() = !isCurrentMonth
 
+    val hasDayOneInMonth: Boolean
+        get() = cells.any { it.isDayOne }
+
     val selectedDatesCount: Int
         get() = selectedDates.size
 
