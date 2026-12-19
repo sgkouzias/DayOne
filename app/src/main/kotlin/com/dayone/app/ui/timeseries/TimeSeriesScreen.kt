@@ -7,10 +7,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,18 +120,17 @@ fun TimeSeriesScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Metrics Selector
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TimeSeriesMetric.entries.forEach { metric ->
+                items(TimeSeriesMetric.entries, key = { it.name }) { metric ->
                     FilterChip(
                         selected = uiState.selectedMetric == metric,
                         onClick = {
@@ -143,6 +144,7 @@ fun TimeSeriesScreen(
                                 text = GreekFormatters.metricLabel(metric),
                                 maxLines = 1,
                                 softWrap = false,
+                                modifier = Modifier.padding(horizontal = 2.dp),
                             )
                         },
                     )
@@ -150,14 +152,13 @@ fun TimeSeriesScreen(
             }
 
             // Range Selector + Optional Month Shift
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TimeSeriesRange.entries.forEach { range ->
+                items(TimeSeriesRange.entries, key = { it.name }) { range ->
                     FilterChip(
                         selected = uiState.selectedRange == range,
                         onClick = {
@@ -172,6 +173,7 @@ fun TimeSeriesScreen(
                                 style = MaterialTheme.typography.labelLarge.tabularNumbers(),
                                 maxLines = 1,
                                 softWrap = false,
+                                modifier = Modifier.padding(horizontal = 2.dp),
                             )
                         },
                     )
@@ -182,6 +184,7 @@ fun TimeSeriesScreen(
                 visible = uiState.selectedRange == TimeSeriesRange.SELECTED_MONTH,
                 enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
                 exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+                modifier = Modifier.padding(horizontal = 16.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -222,7 +225,9 @@ fun TimeSeriesScreen(
             }
 
             // Main Chart Card
-            DayOneSectionCard {
+            DayOneSectionCard(
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
                 Column(
                     modifier = Modifier
                         .padding(16.dp)
@@ -304,17 +309,21 @@ fun TimeSeriesScreen(
 
             val selectedPoint = uiState.selectedPoint
             if (selectedPoint != null) {
-                SelectedDayDetailCard(
-                    metric = uiState.selectedMetric,
-                    point = selectedPoint,
-                    onOpenDayEntry = onOpenDayEntry,
-                )
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SelectedDayDetailCard(
+                        metric = uiState.selectedMetric,
+                        point = selectedPoint,
+                        onOpenDayEntry = onOpenDayEntry,
+                    )
+                }
             }
 
-            PeriodSummaryRow(
-                metric = uiState.selectedMetric,
-                stats = uiState.summaryStats,
-            )
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                PeriodSummaryRow(
+                    metric = uiState.selectedMetric,
+                    stats = uiState.summaryStats,
+                )
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
         }
@@ -336,7 +345,7 @@ private fun WeightChartLegend() {
                 .background(color),
         )
         Text(
-            text = "Καταγεγραμμένες ζυγίσεις (μόνο ημέρες με μέτρηση)",
+            text = "Καταγεγραμμένες ζυγίσεις",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
