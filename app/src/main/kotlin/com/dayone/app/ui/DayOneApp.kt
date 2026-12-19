@@ -171,6 +171,7 @@ private fun DayOneNavHost(
                     resolveWeightCarryForward = container.resolveWeightCarryForwardUseCase,
                     computeWeightDelta = container.computeWeightDeltaUseCase,
                     buildSelectedDatesSummary = container.buildSelectedDatesSummaryUseCase,
+                    backupSettingsStore = container.backupSettingsStore,
                 ),
             )
             val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -206,6 +207,7 @@ private fun DayOneNavHost(
                     onOpenGoogleSheetsSync = {
                         backStack.add(DayOneRoute.GoogleSheetsSync)
                     },
+                    onSnoozeBackupReminder = vm::onSnoozeBackupReminder,
                     isActive = isCalendarActive,
                 )
             }
@@ -305,6 +307,11 @@ private fun DayOneNavHost(
                                 syncUseCase = container.syncGoogleSheetsUseCase,
                                 fileManager = container.googleSheetsFileManager,
                                 resetAllDataUseCase = container.resetAllDataUseCase,
+                                backupSettingsStore = container.backupSettingsStore,
+                                backupZipUseCase = container.backupZipUseCase,
+                                safBackupStorage = container.safBackupStorage,
+                                autoBackupExecutor = container.autoBackupExecutor,
+                                backupScheduler = container.backupScheduler,
                             ),
                         )
                         val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -317,11 +324,23 @@ private fun DayOneNavHost(
                             uiState = uiState,
                             onBack = { popRoute(route) },
                             onExport = vm::onExport,
+                            onExportFullBackupZip = vm::onExportFullBackupZip,
                             buildShareIntent = container.googleSheetsFileManager::buildShareIntent,
                             onImportFileSelected = vm::onImportFileSelected,
                             onSelectStrategy = vm::onSelectStrategy,
-                            onConfirmImport = vm::onConfirmImport,
+                            onToggleRestoreProfileAndSettings = vm::onToggleRestoreProfileAndSettings,
+                            onConfirmImport = {
+                                vm.onConfirmImport(onProfilePhotoRestored = ::clearBabyAvatarCache)
+                            },
                             onCancelPendingImport = vm::onCancelPendingImport,
+                            onToggleReminder = vm::onToggleReminder,
+                            onSelectReminderInterval = vm::onSelectReminderInterval,
+                            onSnoozeReminder = vm::onSnoozeReminder,
+                            onToggleAutoBackup = vm::onToggleAutoBackup,
+                            onSelectAutoBackupInterval = vm::onSelectAutoBackupInterval,
+                            onAutoBackupFolderSelected = vm::onAutoBackupFolderSelected,
+                            onRunAutoBackupNow = vm::onRunAutoBackupNow,
+                            onDismissAutoBackupError = vm::onDismissAutoBackupError,
                             onDismissMessages = vm::onDismissMessages,
                             onResetAllData = {
                                 vm.onResetAllData {

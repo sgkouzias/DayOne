@@ -101,6 +101,78 @@ class AndroidBabyPhotoStore(
         }
     }
 
+    override suspend fun readPhotoBytes(photoPath: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (photoPath.isBlank()) return@withContext null
+        runCatching {
+            val baseDir = photosDir.canonicalFile
+            val target = File(photoPath).canonicalFile
+            if (target.parentFile == baseDir && target.isFile) {
+                target.readBytes()
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    override suspend fun importPhotoBytes(bytes: ByteArray): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (bytes.isEmpty()) {
+                error("Η εικόνα προφίλ είναι κενή.")
+            }
+            val boundsOptions = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
+            val rawW = boundsOptions.outWidth
+            val rawH = boundsOptions.outHeight
+            if (rawW <= 0 || rawH <= 0) {
+                error("Δεν ήταν δυνατή η αποκωδικοποίηση της εικόνας προφίλ.")
+            }
+
+            var sampleSize = 1
+            while (maxOf(rawW / sampleSize, rawH / sampleSize) > MAX_DIMENSION_PX * 2) {
+                sampleSize *= 2
+            }
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
+                ?: error("Δεν ήταν δυνατή η αποκωδικοποίηση της εικόνας προφίλ.")
+
+            val maxDim = maxOf(decoded.width, decoded.height)
+            val bitmapToSave = if (maxDim > MAX_DIMENSION_PX) {
+                val scale = MAX_DIMENSION_PX.toFloat() / maxDim.toFloat()
+                val targetW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+                val targetH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also { scaled ->
+                    if (scaled !== decoded && !decoded.isRecycled) {
+                        decoded.recycle()
+                    }
+                }
+            } else {
+                decoded
+            }
+
+            try {
+                photosDir.mkdirs()
+                val fileName = "baby_photo_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.jpg"
+                val outFile = File(photosDir, fileName)
+                FileOutputStream(outFile).use { output ->
+                    if (!bitmapToSave.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
+                        error("Αποτυχία αποθήκευσης εικόνας προφίλ.")
+                    }
+                    output.flush()
+                }
+                outFile.absolutePath
+            } finally {
+                if (!bitmapToSave.isRecycled) {
+                    bitmapToSave.recycle()
+                }
+            }
+        }
+    }
+
     private fun decodeDownscaledBitmap(uri: Uri): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(appContext.contentResolver, uri)

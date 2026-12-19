@@ -2,6 +2,7 @@ package com.dayone.app.ui.sheets
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -44,6 +46,12 @@ internal fun ImportPreviewCard(
     parsed: ParsedSheetsImport,
     selectedStrategy: ImportStrategy,
     isWorking: Boolean,
+    hasBackupMetadata: Boolean = false,
+    hasBackupPhoto: Boolean = false,
+    backupProfileName: String? = null,
+    restoreProfileAndSettings: Boolean = false,
+    formatLabel: String = parsed.format.name,
+    onToggleRestoreProfileAndSettings: (Boolean) -> Unit = {},
     onSelectStrategy: (ImportStrategy) -> Unit,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
@@ -81,7 +89,7 @@ internal fun ImportPreviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "$fileName (${parsed.format.name})",
+                        text = "$fileName ($formatLabel)",
                         style = MaterialTheme.typography.labelLarge,
                     )
                     Text(
@@ -114,6 +122,60 @@ internal fun ImportPreviewCard(
                             style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+
+            if (hasBackupMetadata) {
+                val profileDetail = buildString {
+                    if (!backupProfileName.isNullOrBlank()) {
+                        append("Προφίλ «")
+                        append(backupProfileName)
+                        append("», ρυθμίσεις")
+                    } else {
+                        append("Προφίλ νεογνού & ρυθμίσεις backup")
+                    }
+                    if (hasBackupPhoto) {
+                        append(" και φωτογραφία προφίλ")
+                    }
+                    append('.')
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (restoreProfileAndSettings) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleRestoreProfileAndSettings(!restoreProfileAndSettings) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Checkbox(
+                            checked = restoreProfileAndSettings,
+                            onCheckedChange = onToggleRestoreProfileAndSettings,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Επαναφορά προφίλ & ρυθμίσεων",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = profileDetail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

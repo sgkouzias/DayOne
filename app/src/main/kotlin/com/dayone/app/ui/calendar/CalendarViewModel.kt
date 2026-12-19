@@ -5,6 +5,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.dayone.app.domain.backup.BackupReminderPolicy
+import com.dayone.app.domain.backup.BackupSettingsStore
+import com.dayone.app.domain.backup.DEFAULT_SNOOZE_MILLIS
 import com.dayone.app.domain.formatter.BabyTitleFormatter
 import com.dayone.app.domain.formatter.PeriodShareSummaryInput
 import com.dayone.app.domain.formatter.SelectedDatesShareSummaryInput
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -91,6 +95,8 @@ data class CalendarUiState(
     val isSelectionMode: Boolean = false,
     val selectedDates: Set<LocalDate> = emptySet(),
     val selectedDatesSummary: SelectedDatesSummary? = null,
+    val showBackupReminder: Boolean = false,
+    val daysSinceLastBackup: Int? = null,
 ) {
     val isCurrentMonth: Boolean
         get() = displayedMonth == YearMonth.from(today)
@@ -164,6 +170,8 @@ class CalendarViewModel(
         BuildSelectedDatesSummaryUseCase(computeWeightDelta),
     private val todayProvider: () -> LocalDate = { LocalDate.now() },
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val backupSettingsStore: BackupSettingsStore? = null,
+    private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
 
     private val displayedMonth = MutableStateFlow(YearMonth.from(todayProvider()))
@@ -259,11 +267,22 @@ class CalendarViewModel(
         )
     }
 
+    private val backupReminderFlow = backupSettingsStore
+        ?.observeSettings()
+        ?.map { settings ->
+            val now = nowEpochMsProvider()
+            BackupReminderPolicy.isReminderDue(settings, now) to
+                BackupReminderPolicy.daysSinceLastBackup(settings.lastBackupEpochMs, now)
+        }
+        ?.distinctUntilChanged()
+        ?: flowOf(false to null)
+
     val uiState: StateFlow<CalendarUiState> = combine(
         monthUiStateFlow,
         selectionSnapshotFlow,
-    ) { monthState, snapshot ->
-        if (
+        backupReminderFlow,
+    ) { monthState, snapshot, (showReminder, daysSince) ->
+        val withSelection = if (
             snapshot.selectedDates.isEmpty() &&
             !snapshot.isSelectionMode &&
             snapshot.summary == null &&
@@ -284,6 +303,14 @@ class CalendarViewModel(
                 selectedDatesSummary = snapshot.summary,
             )
         }
+        if (withSelection.showBackupReminder == showReminder && withSelection.daysSinceLastBackup == daysSince) {
+            withSelection
+        } else {
+            withSelection.copy(
+                showBackupReminder = showReminder,
+                daysSinceLastBackup = daysSince,
+            )
+        }
     }
         .flowOn(computationDispatcher)
         .stateIn(
@@ -291,6 +318,13 @@ class CalendarViewModel(
             started = SharingStarted.Lazily,
             initialValue = initialUiState,
         )
+
+    fun onSnoozeBackupReminder() {
+        val store = backupSettingsStore ?: return
+        viewModelScope.launch {
+            store.snoozeReminderUntil(nowEpochMsProvider() + DEFAULT_SNOOZE_MILLIS)
+        }
+    }
 
     fun onPreviousMonth() {
         displayedMonth.update { it.minusMonths(1) }
@@ -347,6 +381,7 @@ class CalendarViewModel(
                 BuildSelectedDatesSummaryUseCase(computeWeightDelta),
             todayProvider: () -> LocalDate = { LocalDate.now() },
             computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+            backupSettingsStore: BackupSettingsStore? = null,
         ): ViewModelProvider.Factory = singleViewModelFactory {
             CalendarViewModel(
                 repository = repository,
@@ -355,6 +390,7 @@ class CalendarViewModel(
                 buildSelectedDatesSummary = buildSelectedDatesSummary,
                 todayProvider = todayProvider,
                 computationDispatcher = computationDispatcher,
+                backupSettingsStore = backupSettingsStore,
             )
         }
     }

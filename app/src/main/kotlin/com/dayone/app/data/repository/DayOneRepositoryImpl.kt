@@ -19,6 +19,7 @@ import java.time.LocalDate
  */
 class DayOneRepositoryImpl(
     private val dao: DayOneDao,
+    private val onDataChanged: suspend () -> Unit = {},
 ) : DayOneRepository {
 
     override fun observeBabyProfile(): Flow<BabyProfile?> =
@@ -29,6 +30,7 @@ class DayOneRepositoryImpl(
 
     override suspend fun saveBabyProfile(profile: BabyProfile) {
         dao.upsertBabyProfile(profile.toEntity())
+        onDataChanged()
     }
 
     override fun observeRecordsInRange(
@@ -61,6 +63,7 @@ class DayOneRepositoryImpl(
             ImportStrategy.MERGE_UPSERT -> dao.importDayRecordsMerge(mapped)
             ImportStrategy.REPLACE_ALL -> dao.importDayRecordsReplaceAll(mapped)
         }
+        onDataChanged()
     }
 
     override suspend fun getLatestActualWeightBefore(date: LocalDate): WeightDisplay? =
@@ -71,20 +74,26 @@ class DayOneRepositoryImpl(
 
     override suspend fun saveDayRecord(record: DayRecord) {
         dao.upsertDayRecordAndSyncSupplement(record.toEntity())
+        onDataChanged()
     }
 
     override suspend fun addFeedingSlot(slot: FeedingSlot): Long =
-        dao.ensureDayAndInsertSlot(slot.toEntity())
+        dao.ensureDayAndInsertSlot(slot.toEntity()).also {
+            onDataChanged()
+        }
 
     override suspend fun updateFeedingSlot(slot: FeedingSlot) {
         dao.updateSlotAndSyncTotal(slot.toEntity())
+        onDataChanged()
     }
 
     override suspend fun deleteFeedingSlot(slotId: Long) {
         dao.deleteSlotAndSyncTotal(slotId)
+        onDataChanged()
     }
 
     override suspend fun clearAllData() {
         dao.clearAllData()
+        onDataChanged()
     }
 }

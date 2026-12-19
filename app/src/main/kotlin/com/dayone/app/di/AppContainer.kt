@@ -1,13 +1,21 @@
 package com.dayone.app.di
 
 import android.content.Context
+import com.dayone.app.data.backup.AutoBackupExecutor
+import com.dayone.app.data.backup.DataStoreBackupSettingsStore
+import com.dayone.app.data.backup.SafBackupStorage
+import com.dayone.app.data.backup.WorkManagerBackupScheduler
 import com.dayone.app.data.local.AndroidBabyPhotoStore
 import com.dayone.app.data.local.DayOneDatabase
 import com.dayone.app.data.local.GoogleSheetsFileManager
 import com.dayone.app.data.repository.DayOneRepositoryImpl
+import com.dayone.app.domain.backup.BackupScheduler
+import com.dayone.app.domain.backup.BackupSettingsStore
+import com.dayone.app.domain.backup.BackupZipCodec
 import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.sheets.GoogleSheetsCodec
 import com.dayone.app.domain.storage.BabyPhotoStore
+import com.dayone.app.domain.usecase.BackupZipUseCase
 import com.dayone.app.domain.usecase.BuildSelectedDatesSummaryUseCase
 import com.dayone.app.domain.usecase.BuildTimeSeriesUseCase
 import com.dayone.app.domain.usecase.ComputeWeightDeltaUseCase
@@ -25,16 +33,25 @@ import com.dayone.app.domain.validation.DayOneValidator
  */
 class AppContainer(context: Context) {
 
+    private val appContext = context.applicationContext
+
     private val database: DayOneDatabase by lazy {
-        DayOneDatabase.getInstance(context)
+        DayOneDatabase.getInstance(appContext)
+    }
+
+    val backupSettingsStore: BackupSettingsStore by lazy {
+        DataStoreBackupSettingsStore(appContext)
     }
 
     val repository: DayOneRepository by lazy {
-        DayOneRepositoryImpl(database.dayOneDao())
+        DayOneRepositoryImpl(
+            dao = database.dayOneDao(),
+            onDataChanged = { backupSettingsStore.recordDataChanged() },
+        )
     }
 
     val babyPhotoStore: BabyPhotoStore by lazy {
-        AndroidBabyPhotoStore(context.applicationContext)
+        AndroidBabyPhotoStore(appContext)
     }
 
     val validator: DayOneValidator = DayOneValidator()
@@ -70,7 +87,35 @@ class AppContainer(context: Context) {
     }
 
     val googleSheetsFileManager: GoogleSheetsFileManager by lazy {
-        GoogleSheetsFileManager(context.applicationContext)
+        GoogleSheetsFileManager(appContext)
+    }
+
+    val backupZipCodec: BackupZipCodec = BackupZipCodec()
+
+    val backupZipUseCase: BackupZipUseCase by lazy {
+        BackupZipUseCase(
+            repository = repository,
+            sheetsCodec = googleSheetsCodec,
+            photoStore = babyPhotoStore,
+            settingsStore = backupSettingsStore,
+            zipCodec = backupZipCodec,
+        )
+    }
+
+    val safBackupStorage: SafBackupStorage by lazy {
+        SafBackupStorage(appContext)
+    }
+
+    val autoBackupExecutor: AutoBackupExecutor by lazy {
+        AutoBackupExecutor(
+            settingsStore = backupSettingsStore,
+            backupZipUseCase = backupZipUseCase,
+            safBackupStorage = safBackupStorage,
+        )
+    }
+
+    val backupScheduler: BackupScheduler by lazy {
+        WorkManagerBackupScheduler(appContext)
     }
 
     val resetAllDataUseCase: ResetAllDataUseCase by lazy {

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.dayone.app.R
 import com.dayone.app.ui.components.AutoSizeSingleLineText
 import com.dayone.app.ui.components.BabyAvatar
+import com.dayone.app.ui.components.BackupReminderBanner
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
 import com.dayone.app.ui.components.SummaryShareDialog
 import com.dayone.app.ui.theme.DayOneMotion
@@ -107,6 +108,7 @@ fun CalendarScreen(
     onOpenTimeSeries: (YearMonth) -> Unit,
     onOpenBabyProfile: () -> Unit,
     onOpenGoogleSheetsSync: () -> Unit,
+    onSnoozeBackupReminder: () -> Unit = {},
     isActive: Boolean = true,
 ) {
     var showSelectedSummaryDialog by remember { mutableStateOf(false) }
@@ -187,6 +189,14 @@ fun CalendarScreen(
             )
 
             MonthlySummaryCard(uiState = uiState, isDarkTheme = isDarkTheme)
+
+            if (uiState.showBackupReminder) {
+                BackupReminderBanner(
+                    daysSinceLastBackup = uiState.daysSinceLastBackup,
+                    onExportNow = onOpenGoogleSheetsSync,
+                    onSnooze = onSnoozeBackupReminder,
+                )
+            }
 
             GoogleSheetsSyncEntryCard(onClick = onOpenGoogleSheetsSync)
         }

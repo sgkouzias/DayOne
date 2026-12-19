@@ -70,6 +70,31 @@ class GoogleSheetsFileManager(
         }
     }
 
+    suspend fun writeBackupZipFile(
+        bytes: ByteArray,
+        fileName: String,
+    ): Result<ExportedSheetsFile> = withContext(Dispatchers.IO) {
+        runCatching {
+            exportsDir.mkdirs()
+            val outFile = File(exportsDir, fileName)
+            FileOutputStream(outFile).use { output ->
+                output.write(bytes)
+                output.flush()
+            }
+            val uri = FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                outFile,
+            )
+            ExportedSheetsFile(
+                file = outFile,
+                contentUri = uri,
+                mimeType = MIME_ZIP,
+                displayName = fileName,
+            )
+        }
+    }
+
     fun buildShareIntent(exported: ExportedSheetsFile): Intent {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = exported.mimeType
@@ -95,7 +120,7 @@ class GoogleSheetsFileManager(
                 while (read > 0) {
                     total += read
                     if (total > MAX_IMPORT_BYTES) {
-                        error("Το επιλεγμένο αρχείο υπερβαίνει το επιτρεπτό όριο μεγέθους (20 MB).")
+                        error("Το επιλεγμένο αρχείο υπερβαίνει το επιτρεπτό όριο μεγέθους (25 MB).")
                     }
                     out.write(buffer, 0, read)
                     read = input.read(buffer)
@@ -145,6 +170,7 @@ class GoogleSheetsFileManager(
         private const val EXPORTS_DIR_NAME = "exports"
         private const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         private const val MIME_CSV = "text/csv"
-        private const val MAX_IMPORT_BYTES = 20L * 1024L * 1024L
+        private const val MIME_ZIP = "application/zip"
+        private const val MAX_IMPORT_BYTES = 25L * 1024L * 1024L
     }
 }

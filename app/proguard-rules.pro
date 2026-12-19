@@ -11,6 +11,10 @@
 -keep class com.dayone.app.data.local.** { *; }
 -keep class * extends androidx.room.migration.Migration { *; }
 
+# WorkManager workers and backup data classes
+-keep class com.dayone.app.data.backup.** { *; }
+-keep class * extends androidx.work.CoroutineWorker { *; }
+
 # ViewModel subclasses and reflective constructors
 -keep class * extends androidx.lifecycle.ViewModel {
     <init>(...);

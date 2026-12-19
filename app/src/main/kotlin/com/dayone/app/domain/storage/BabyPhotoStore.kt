@@ -15,4 +15,11 @@ interface BabyPhotoStore {
 
     /** Deletes every stored profile photo inside the app-private photo directory. */
     suspend fun deleteAllPhotos()
+
+    /** Reads raw JPEG bytes for [photoPath] when stored inside the app-private photo directory. */
+    suspend fun readPhotoBytes(photoPath: String): ByteArray? = null
+
+    /** Decodes, downscales if needed, and persists [bytes] into app-private photo storage. */
+    suspend fun importPhotoBytes(bytes: ByteArray): Result<String> =
+        Result.failure(UnsupportedOperationException("Not implemented"))
 }

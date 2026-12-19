@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AlertDialog
@@ -68,6 +69,7 @@ import com.dayone.app.data.local.ExportedSheetsFile
 import com.dayone.app.domain.sheets.ImportStrategy
 import com.dayone.app.domain.sheets.SheetsFileFormat
 import com.dayone.app.ui.components.AutoSizeSingleLineText
+import com.dayone.app.ui.components.BackupReminderBanner
 import com.dayone.app.ui.components.DayOneFeedbackBanner
 import com.dayone.app.ui.components.DayOneSectionCard
 import com.dayone.app.ui.components.RetainedAnimatedVisibility
@@ -86,11 +88,21 @@ fun GoogleSheetsSyncScreen(
     uiState: GoogleSheetsSyncUiState,
     onBack: () -> Unit,
     onExport: (SheetsFileFormat, (ExportedSheetsFile) -> Unit) -> Unit,
+    onExportFullBackupZip: ((ExportedSheetsFile) -> Unit) -> Unit,
     buildShareIntent: (ExportedSheetsFile) -> android.content.Intent,
     onImportFileSelected: (Uri) -> Unit,
     onSelectStrategy: (ImportStrategy) -> Unit,
+    onToggleRestoreProfileAndSettings: (Boolean) -> Unit,
     onConfirmImport: () -> Unit,
     onCancelPendingImport: () -> Unit,
+    onToggleReminder: (Boolean) -> Unit,
+    onSelectReminderInterval: (Int) -> Unit,
+    onSnoozeReminder: () -> Unit,
+    onToggleAutoBackup: (Boolean) -> Unit,
+    onSelectAutoBackupInterval: (Int) -> Unit,
+    onAutoBackupFolderSelected: (Uri, Boolean) -> Unit,
+    onRunAutoBackupNow: () -> Unit,
+    onDismissAutoBackupError: () -> Unit,
     onDismissMessages: () -> Unit,
     onResetAllData: () -> Unit,
 ) {
@@ -100,12 +112,23 @@ fun GoogleSheetsSyncScreen(
     var showFirstResetDialog by remember { mutableStateOf(false) }
     var showSecondResetDialog by remember { mutableStateOf(false) }
     var resetAcknowledged by remember { mutableStateOf(false) }
+    var pendingEnableAutoBackupAfterPick by remember { mutableStateOf(false) }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
             onImportFileSelected(uri)
+        }
+    }
+
+    val openTreeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        val enableAfter = pendingEnableAutoBackupAfterPick
+        pendingEnableAutoBackupAfterPick = false
+        if (uri != null) {
+            onAutoBackupFolderSelected(uri, enableAfter)
         }
     }
 
@@ -161,6 +184,19 @@ fun GoogleSheetsSyncScreen(
             if (uiState.isWorking) {
                 item(key = "progress") {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+
+            if (uiState.showBackupReminder) {
+                item(key = "backup_reminder_banner") {
+                    BackupReminderBanner(
+                        daysSinceLastBackup = uiState.daysSinceLastBackup,
+                        onExportNow = {
+                            haptic.performConfirm()
+                            onExport(SheetsFileFormat.XLSX, launchShare)
+                        },
+                        onSnooze = onSnoozeReminder,
+                    )
                 }
             }
 
@@ -296,8 +332,63 @@ fun GoogleSheetsSyncScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performConfirm()
+                                onExportFullBackupZip(launchShare)
+                            },
+                            enabled = !uiState.isWorking,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderZip,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            AutoSizeSingleLineText(
+                                text = "Πλήρες αντίγραφο (.zip)",
+                                style = MaterialTheme.typography.labelLarge,
+                                minFontSize = 11.sp,
+                                maxFontSize = 14.sp,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
+            }
+
+            // In-App Backup Reminder & SAF Auto-Backup Section
+            item(key = "backup_automation_section") {
+                BackupAutomationCard(
+                    settings = uiState.backupSettings,
+                    isWorking = uiState.isWorking,
+                    onToggleReminder = onToggleReminder,
+                    onSelectReminderInterval = onSelectReminderInterval,
+                    onToggleAutoBackup = { enabled ->
+                        if (enabled && uiState.backupSettings.autoBackupTreeUri.isNullOrBlank()) {
+                            pendingEnableAutoBackupAfterPick = true
+                            openTreeLauncher.launch(null)
+                        } else {
+                            onToggleAutoBackup(enabled)
+                        }
+                    },
+                    onSelectAutoBackupInterval = onSelectAutoBackupInterval,
+                    onPickSafFolder = {
+                        pendingEnableAutoBackupAfterPick = false
+                        openTreeLauncher.launch(null)
+                    },
+                    onRunBackupNow = {
+                        haptic.performConfirm()
+                        onRunAutoBackupNow()
+                    },
+                    onDismissAutoBackupError = onDismissAutoBackupError,
+                )
             }
 
             // Import Section & Preview
@@ -327,7 +418,7 @@ fun GoogleSheetsSyncScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     AutoSizeSingleLineText(
-                                        text = "Υποστηρίζονται αρχεία .xlsx και .csv",
+                                        text = "Υποστηρίζονται .zip, .xlsx και .csv",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         minFontSize = 10.sp,
@@ -338,7 +429,7 @@ fun GoogleSheetsSyncScreen(
                             }
 
                             Text(
-                                text = "Επιλέξτε αρχείο (.xlsx ή .csv) για ενημέρωση του ιστορικού. Θα δείτε προεπισκόπηση πριν γίνει οποιαδήποτε αλλαγή.",
+                                text = "Επιλέξτε αρχείο (.zip, .xlsx ή .csv) για ενημέρωση ή επαναφορά. Θα δείτε προεπισκόπηση πριν γίνει οποιαδήποτε αλλαγή.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -347,6 +438,8 @@ fun GoogleSheetsSyncScreen(
                                 onClick = {
                                     openDocumentLauncher.launch(
                                         arrayOf(
+                                            "application/zip",
+                                            "application/x-zip-compressed",
                                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                             "text/csv",
                                             "text/comma-separated-values",
@@ -393,6 +486,12 @@ fun GoogleSheetsSyncScreen(
                                 parsed = previewData,
                                 selectedStrategy = uiState.selectedStrategy,
                                 isWorking = uiState.isWorking,
+                                hasBackupMetadata = uiState.pendingBackupZip?.metadata != null,
+                                hasBackupPhoto = uiState.pendingBackupZip?.babyPhotoBytes != null,
+                                backupProfileName = uiState.pendingBackupZip?.metadata?.profile?.name,
+                                restoreProfileAndSettings = uiState.restoreProfileAndSettings,
+                                formatLabel = if (uiState.pendingBackupZip != null) "ZIP" else previewData.format.name,
+                                onToggleRestoreProfileAndSettings = onToggleRestoreProfileAndSettings,
                                 onSelectStrategy = onSelectStrategy,
                                 onConfirm = onConfirmImport,
                                 onCancel = onCancelPendingImport,
