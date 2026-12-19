@@ -11,18 +11,19 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -55,9 +56,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +96,7 @@ fun GoogleSheetsSyncScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val layoutDirection = LocalLayoutDirection.current
     var showFirstResetDialog by remember { mutableStateOf(false) }
     var showSecondResetDialog by remember { mutableStateOf(false) }
     var resetAcknowledged by remember { mutableStateOf(false) }
@@ -138,296 +142,330 @@ fun GoogleSheetsSyncScreen(
             )
         },
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    start = innerPadding.calculateStartPadding(layoutDirection),
+                    top = innerPadding.calculateTopPadding(),
+                    end = innerPadding.calculateEndPadding(layoutDirection),
+                ),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 20.dp,
+                end = 16.dp,
+                bottom = innerPadding.calculateBottomPadding() + 32.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (uiState.isWorking) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                item(key = "progress") {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
             }
 
             if (uiState.statusMessage != null) {
-                DayOneFeedbackBanner(
-                    text = uiState.statusMessage,
-                    isError = false,
-                    onDismiss = onDismissMessages,
-                    dismissLabel = "OK",
-                )
+                item(key = "status_banner") {
+                    DayOneFeedbackBanner(
+                        text = uiState.statusMessage,
+                        isError = false,
+                        onDismiss = onDismissMessages,
+                        dismissLabel = "OK",
+                    )
+                }
             }
 
             if (uiState.errorMessage != null) {
-                DayOneFeedbackBanner(
-                    text = uiState.errorMessage,
-                    isError = true,
-                    onDismiss = onDismissMessages,
-                    dismissLabel = "OK",
-                )
+                item(key = "error_banner") {
+                    DayOneFeedbackBanner(
+                        text = uiState.errorMessage,
+                        isError = true,
+                        onDismiss = onDismissMessages,
+                        dismissLabel = "OK",
+                    )
+                }
             }
 
             // Export Section
-            DayOneSectionCard {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            item(key = "export_section") {
+                DayOneSectionCard {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.TableChart,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.TableChart,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                AutoSizeSingleLineText(
+                                    text = "Εξαγωγή & Κοινοποίηση",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    minFontSize = 13.sp,
+                                    maxFontSize = 16.sp,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = buildAnnotatedString {
+                                        val normal = SpanStyle(
+                                            fontWeight = FontWeight.Normal,
+                                            fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+                                        )
+                                        val bold = SpanStyle(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+                                        )
+                                        withStyle(normal) { append("Αποθηκευμένα: ") }
+                                        withStyle(bold) { append(uiState.currentDaysCount.toString()) }
+                                        withStyle(normal) { append(" ημέρες • ") }
+                                        withStyle(bold) { append(uiState.currentSlotsCount.toString()) }
+                                        withStyle(normal) { append(" διαστήματα ταΐσματος") }
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Το αρχείο εξαγωγής περιλαμβάνει τις ημερήσιες καταγραφές και τα διαστήματα ταΐσματος (δεν περιλαμβάνει το προφίλ νεογνού, τη φωτογραφία ή τις ρυθμίσεις).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Column(modifier = Modifier.weight(1f)) {
+
+                        Button(
+                            onClick = {
+                                haptic.performConfirm()
+                                onExport(SheetsFileFormat.XLSX, launchShare)
+                            },
+                            enabled = !uiState.isWorking,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                             AutoSizeSingleLineText(
                                 text = "Εξαγωγή & Κοινοποίηση",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                minFontSize = 13.sp,
-                                maxFontSize = 16.sp,
+                                style = MaterialTheme.typography.labelLarge,
+                                minFontSize = 11.sp,
+                                maxFontSize = 14.sp,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performConfirm()
+                                onExport(SheetsFileFormat.CSV, launchShare)
+                            },
+                            enabled = !uiState.isWorking,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            AutoSizeSingleLineText(
+                                text = "Εξαγωγή CSV",
+                                style = MaterialTheme.typography.labelLarge,
+                                minFontSize = 11.sp,
+                                maxFontSize = 14.sp,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Import Section & Preview
+            item(key = "import_section") {
+                Column {
+                    DayOneSectionCard {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    AutoSizeSingleLineText(
+                                        text = "Ενημέρωση ιστορικού",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        minFontSize = 13.sp,
+                                        maxFontSize = 16.sp,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    AutoSizeSingleLineText(
+                                        text = "Υποστηρίζονται αρχεία .xlsx και .csv",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        minFontSize = 10.sp,
+                                        maxFontSize = 12.sp,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
                             Text(
-                                text = buildAnnotatedString {
-                                    val normal = SpanStyle(
-                                        fontWeight = FontWeight.Normal,
-                                        fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
+                                text = "Επιλέξτε αρχείο (.xlsx ή .csv) για ενημέρωση του ιστορικού. Θα δείτε προεπισκόπηση πριν γίνει οποιαδήποτε αλλαγή.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            OutlinedButton(
+                                onClick = {
+                                    openDocumentLauncher.launch(
+                                        arrayOf(
+                                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                            "text/csv",
+                                            "text/comma-separated-values",
+                                            "application/csv",
+                                            "application/vnd.ms-excel",
+                                            "*/*",
+                                        ),
                                     )
-                                    val bold = SpanStyle(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = TABULAR_NUMBERS_FEATURE,
-                                    )
-                                    withStyle(normal) { append("Αποθηκευμένα: ") }
-                                    withStyle(bold) { append(uiState.currentDaysCount.toString()) }
-                                    withStyle(normal) { append(" ημέρες • ") }
-                                    withStyle(bold) { append(uiState.currentSlotsCount.toString()) }
-                                    withStyle(normal) { append(" διαστήματα ταΐσματος") }
                                 },
-                                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                                enabled = !uiState.isWorking,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FileUpload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                AutoSizeSingleLineText(
+                                    text = "Ενημέρωση ιστορικού",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    minFontSize = 11.sp,
+                                    maxFontSize = 14.sp,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
 
-                    Text(
-                        text = "Το αρχείο εξαγωγής περιλαμβάνει τις ημερήσιες καταγραφές και τα διαστήματα ταΐσματος (δεν περιλαμβάνει το προφίλ νεογνού, τη φωτογραφία ή τις ρυθμίσεις).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    Button(
-                        onClick = {
-                            haptic.performConfirm()
-                            onExport(SheetsFileFormat.XLSX, launchShare)
-                        },
-                        enabled = !uiState.isWorking,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AutoSizeSingleLineText(
-                            text = "Εξαγωγή & Κοινοποίηση",
-                            style = MaterialTheme.typography.labelLarge,
-                            minFontSize = 11.sp,
-                            maxFontSize = 14.sp,
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            haptic.performConfirm()
-                            onExport(SheetsFileFormat.CSV, launchShare)
-                        },
-                        enabled = !uiState.isWorking,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AutoSizeSingleLineText(
-                            text = "Εξαγωγή CSV",
-                            style = MaterialTheme.typography.labelLarge,
-                            minFontSize = 11.sp,
-                            maxFontSize = 14.sp,
-                        )
-                    }
-                }
-            }
-
-            // Import Section
-            DayOneSectionCard {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            AutoSizeSingleLineText(
-                                text = "Ενημέρωση ιστορικού",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                minFontSize = 13.sp,
-                                maxFontSize = 16.sp,
-                            )
-                            AutoSizeSingleLineText(
-                                text = "Υποστηρίζονται αρχεία .xlsx και .csv",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                minFontSize = 10.sp,
-                                maxFontSize = 12.sp,
+                    // Import Preview & Strategy Confirmation
+                    RetainedAnimatedVisibility(
+                        value = uiState.pendingImport,
+                        enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
+                        exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
+                    ) { previewData ->
+                        Column {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            ImportPreviewCard(
+                                fileName = uiState.pendingFileName ?: "Αρχείο",
+                                parsed = previewData,
+                                selectedStrategy = uiState.selectedStrategy,
+                                isWorking = uiState.isWorking,
+                                onSelectStrategy = onSelectStrategy,
+                                onConfirm = onConfirmImport,
+                                onCancel = onCancelPendingImport,
                             )
                         }
                     }
-
-                    Text(
-                        text = "Επιλέξτε αρχείο (.xlsx ή .csv) για ενημέρωση του ιστορικού. Θα δείτε προεπισκόπηση πριν γίνει οποιαδήποτε αλλαγή.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    OutlinedButton(
-                        onClick = {
-                            openDocumentLauncher.launch(
-                                arrayOf(
-                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                    "text/csv",
-                                    "text/comma-separated-values",
-                                    "application/csv",
-                                    "application/vnd.ms-excel",
-                                    "*/*",
-                                ),
-                            )
-                        },
-                        enabled = !uiState.isWorking,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FileUpload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AutoSizeSingleLineText(
-                            text = "Ενημέρωση ιστορικού",
-                            style = MaterialTheme.typography.labelLarge,
-                            minFontSize = 11.sp,
-                            maxFontSize = 14.sp,
-                        )
-                    }
                 }
-            }
-
-            // Import Preview & Strategy Confirmation
-            RetainedAnimatedVisibility(
-                value = uiState.pendingImport,
-                enter = fadeIn(DayOneMotion.mediumTween()) + expandVertically(DayOneMotion.mediumTween()),
-                exit = fadeOut(DayOneMotion.exitTween()) + shrinkVertically(DayOneMotion.exitTween()),
-            ) { previewData ->
-                ImportPreviewCard(
-                    fileName = uiState.pendingFileName ?: "Αρχείο",
-                    parsed = previewData,
-                    selectedStrategy = uiState.selectedStrategy,
-                    isWorking = uiState.isWorking,
-                    onSelectStrategy = onSelectStrategy,
-                    onConfirm = onConfirmImport,
-                    onCancel = onCancelPendingImport,
-                )
             }
 
             // Destructive Reset Section
-            DayOneSectionCard {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            item(key = "reset_section") {
+                DayOneSectionCard {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteForever,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        AutoSizeSingleLineText(
-                            text = "Διαγραφή όλων των δεδομένων",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error,
-                            minFontSize = 13.sp,
-                            maxFontSize = 16.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteForever,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            AutoSizeSingleLineText(
+                                text = "Διαγραφή δεδομένων",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error,
+                                minFontSize = 13.sp,
+                                maxFontSize = 16.sp,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
 
-                    Text(
-                        text = "Διαγράφει οριστικά όλες τις ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, τη φωτογραφία και τα τοπικά αρχεία εξαγωγής.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                        Text(
+                            text = "Διαγράφει οριστικά όλες τις ημερήσιες καταγραφές, τα διαστήματα ταΐσματος, το προφίλ νεογνού, τη φωτογραφία και τα τοπικά αρχεία εξαγωγής.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
 
-                    OutlinedButton(
-                        onClick = { showFirstResetDialog = true },
-                        enabled = !uiState.isWorking,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteForever,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AutoSizeSingleLineText(
-                            text = "Διαγραφή όλων των δεδομένων",
-                            style = MaterialTheme.typography.labelLarge,
-                            minFontSize = 11.sp,
-                            maxFontSize = 14.sp,
-                        )
+                        OutlinedButton(
+                            onClick = { showFirstResetDialog = true },
+                            enabled = !uiState.isWorking,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteForever,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            AutoSizeSingleLineText(
+                                text = "Διαγραφή όλων",
+                                style = MaterialTheme.typography.labelLarge,
+                                minFontSize = 11.sp,
+                                maxFontSize = 14.sp,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
@@ -458,6 +496,7 @@ fun GoogleSheetsSyncScreen(
                         text = "Συνέχεια",
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             },
@@ -467,6 +506,7 @@ fun GoogleSheetsSyncScreen(
                         text = "Άκυρο",
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             },
@@ -524,6 +564,7 @@ fun GoogleSheetsSyncScreen(
                         text = "Οριστική διαγραφή",
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             },
@@ -538,6 +579,7 @@ fun GoogleSheetsSyncScreen(
                         text = "Άκυρο",
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             },
