@@ -16,19 +16,29 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  val releaseKeystorePath = System.getenv("MERAPROTI_KEYSTORE_PATH")
-  val releaseKeystorePassword = System.getenv("MERAPROTI_KEYSTORE_PASSWORD")
-  val releaseKeyAlias = System.getenv("MERAPROTI_KEY_ALIAS")
-  val releaseKeyPassword = System.getenv("MERAPROTI_KEY_PASSWORD")
-  val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
-    !releaseKeystorePassword.isNullOrBlank() &&
-    !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
+  fun resolveSigningValue(key: String): String? =
+    providers.gradleProperty(key)
+      .orElse(providers.environmentVariable(key))
+      .orNull
+      ?.trim()
+      ?.takeIf { it.isNotEmpty() }
+
+  val releaseKeystorePath = resolveSigningValue("MERAPROTI_KEYSTORE_PATH")
+  val releaseKeystorePassword = resolveSigningValue("MERAPROTI_KEYSTORE_PASSWORD")
+  val releaseKeyAlias = resolveSigningValue("MERAPROTI_KEY_ALIAS")
+  val releaseKeyPassword = resolveSigningValue("MERAPROTI_KEY_PASSWORD")
+  val releaseKeystoreFile = releaseKeystorePath?.let { file(it) }
+  val hasReleaseSigning = releaseKeystoreFile != null &&
+    releaseKeystoreFile.exists() &&
+    releaseKeystoreFile.isFile &&
+    releaseKeystorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
   signingConfigs {
     if (hasReleaseSigning) {
       create("release") {
-        storeFile = file(releaseKeystorePath!!)
+        storeFile = releaseKeystoreFile
         storePassword = releaseKeystorePassword
         keyAlias = releaseKeyAlias
         keyPassword = releaseKeyPassword
