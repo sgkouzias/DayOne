@@ -62,7 +62,7 @@ class AppContainer(context: Context) {
         DetectHistoricalRecordsUseCase()
 
     val googleSheetsCodec: GoogleSheetsCodec =
-        GoogleSheetsCodec(resolveWeightCarryForwardUseCase)
+        GoogleSheetsCodec(resolveWeightCarryForwardUseCase, validator)
 
     val syncGoogleSheetsUseCase: SyncGoogleSheetsUseCase by lazy {
         SyncGoogleSheetsUseCase(repository, googleSheetsCodec)

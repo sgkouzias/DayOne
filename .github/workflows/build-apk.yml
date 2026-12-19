@@ -40,6 +40,18 @@ jobs:
       - name: Run unit tests
         run: ./gradlew test --stacktrace
 
+      - name: Run Android Lint (report-only)
+        run: ./gradlew lintDebug --stacktrace
+
+      - name: Upload Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dayone-lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --stacktrace
 

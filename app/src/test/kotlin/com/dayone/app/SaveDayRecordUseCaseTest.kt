@@ -43,6 +43,88 @@ class SaveDayRecordUseCaseTest {
     }
 
     @Test
+    fun `rejects out-of-bounds urine stool weight and daily supplement while accepting boundaries`() = runTest {
+        val repo = FakeDayOneRepository()
+        val useCase = SaveDayRecordUseCase(repo)
+
+        // Upper bounds rejections
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.URINE_COUNT_TOO_HIGH),
+            useCase(DayRecord(date = day, urineCount = 41)),
+        )
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.STOOL_COUNT_TOO_HIGH),
+            useCase(DayRecord(date = day, stoolCount = 41)),
+        )
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.INVALID_WEIGHT_GRAMS),
+            useCase(DayRecord(date = day, weightGrams = 499f)),
+        )
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.INVALID_WEIGHT_GRAMS),
+            useCase(DayRecord(date = day, weightGrams = 25001f)),
+        )
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.INVALID_WEIGHT_GRAMS),
+            useCase(DayRecord(date = day, weightGrams = Float.NaN)),
+        )
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.SLOT_AMOUNT_ML_TOO_HIGH),
+            useCase(
+                DayRecord(
+                    date = day,
+                    feedingSlots = listOf(
+                        FeedingSlot(dayDate = day, timeMinutesOfDay = 120, feedingType = FeedingType.SUPPLEMENT, amountMl = 501),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            SaveRecordResult.Error(ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH),
+            useCase(
+                DayRecord(
+                    date = day,
+                    feedingSlots = (0 until 5).map { idx ->
+                        FeedingSlot(
+                            id = idx + 1L,
+                            dayDate = day,
+                            timeMinutesOfDay = 60 + idx * 120,
+                            feedingType = FeedingType.SUPPLEMENT,
+                            amountMl = 450,
+                        )
+                    },
+                ),
+            ),
+        )
+
+        // Exact boundary values succeed
+        assertEquals(
+            SaveRecordResult.Success,
+            useCase(
+                DayRecord(
+                    date = day,
+                    urineCount = 40,
+                    stoolCount = 40,
+                    weightGrams = 500f,
+                    feedingSlots = (0 until 4).map { idx ->
+                        FeedingSlot(
+                            id = idx + 1L,
+                            dayDate = day,
+                            timeMinutesOfDay = 60 + idx * 180,
+                            feedingType = FeedingType.SUPPLEMENT,
+                            amountMl = 500,
+                        )
+                    },
+                ),
+            ),
+        )
+        assertEquals(
+            SaveRecordResult.Success,
+            useCase(DayRecord(date = day.plusDays(1), weightGrams = 25000f)),
+        )
+    }
+
+    @Test
     fun `sets isActualWeightMeasurement true only when positive weightGrams is provided`() = runTest {
         val repo = FakeDayOneRepository()
         val useCase = SaveDayRecordUseCase(repo)

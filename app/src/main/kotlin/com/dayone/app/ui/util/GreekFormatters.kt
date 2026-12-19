@@ -10,6 +10,7 @@ import com.dayone.app.domain.formatter.formatWeightGramsCompact as formatDomainW
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.TimeSeriesMetric
 import com.dayone.app.domain.model.TimeSeriesRange
+import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
 import java.time.LocalDate
 import java.time.YearMonth
@@ -121,12 +122,20 @@ object GreekFormatters {
     fun validationErrorMessage(error: ValidationError): String = when (error) {
         ValidationError.NEGATIVE_URINE_COUNT ->
             "Ο αριθμός ουρήσεων δεν μπορεί να είναι αρνητικός."
+        ValidationError.URINE_COUNT_TOO_HIGH ->
+            "Ο αριθμός ουρήσεων δεν μπορεί να υπερβαίνει τις ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα."
         ValidationError.NEGATIVE_STOOL_COUNT ->
             "Ο αριθμός κενώσεων δεν μπορεί να είναι αρνητικός."
+        ValidationError.STOOL_COUNT_TOO_HIGH ->
+            "Ο αριθμός κενώσεων δεν μπορεί να υπερβαίνει τις ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα."
         ValidationError.INVALID_WEIGHT_GRAMS ->
-            "Το βάρος πρέπει να είναι θετικός αριθμός σε γραμμάρια (π.χ. 3450)."
+            "Το βάρος πρέπει να είναι μεταξύ 500 g και 25.000 g (0,5 – 25 kg)."
         ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
             "Τα ml του διαστήματος δεν μπορούν να είναι αρνητικά."
+        ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
+            "Τα ml ανά γεύμα δεν μπορούν να υπερβαίνουν τα ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml."
+        ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH ->
+            "Το ημερήσιο σύνολο συμπληρώματος δεν μπορεί να υπερβαίνει τα ${DayOneValidator.MAX_DAILY_SUPPLEMENT_ML} ml."
         ValidationError.INVALID_TIME_MINUTES ->
             "Η ώρα ταΐσματος δεν είναι έγκυρη."
     }

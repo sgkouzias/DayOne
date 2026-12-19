@@ -7,6 +7,9 @@ import com.dayone.app.domain.model.FeedingSlot
 import com.dayone.app.domain.model.FeedingType
 import com.dayone.app.domain.model.computeSupplementPerFeedingMl
 import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
+import com.dayone.app.domain.validation.DayOneValidator
+import com.dayone.app.domain.validation.ValidationError
+import com.dayone.app.domain.validation.ValidationResult
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
@@ -24,6 +27,7 @@ import kotlin.math.roundToInt
 
 class GoogleSheetsCodec(
     private val resolveWeightCarryForward: ResolveWeightCarryForwardUseCase = ResolveWeightCarryForwardUseCase(),
+    private val validator: DayOneValidator = DayOneValidator(),
 ) {
 
     fun exportToXlsx(records: List<DayRecord>): ByteArray {
@@ -65,14 +69,14 @@ class GoogleSheetsCodec(
         sb.append(csvRow(listOf("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]"))).append("\r\n")
         sb.append(csvRow(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS)).append("\r\n")
         dailyRows.forEach { row ->
-            sb.append(csvRow(row.map { it.toCsvText() })).append("\r\n")
+            sb.append(csvExportRow(row)).append("\r\n")
         }
 
         sb.append("\r\n")
         sb.append(csvRow(listOf("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]"))).append("\r\n")
         sb.append(csvRow(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS)).append("\r\n")
         slotRows.forEach { row ->
-            sb.append(csvRow(row.map { it.toCsvText() })).append("\r\n")
+            sb.append(csvExportRow(row)).append("\r\n")
         }
 
         return sb.toString().toByteArray(StandardCharsets.UTF_8)
@@ -308,22 +312,34 @@ class GoogleSheetsCodec(
                 parseNonNegativeInt(amountStr)
                     ?: return SheetsParseResult.Error("Μη έγκυρο ποσό ml «$amountStr» στον πίνακα διαστημάτων (γραμμή $rowNum).")
             }
+            if (amountMl > DayOneValidator.MAX_SLOT_AMOUNT_ML) {
+                return SheetsParseResult.Error(
+                    "Το ποσό ml «$amountMl» στον πίνακα διαστημάτων υπερβαίνει το όριο των ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml ανά γεύμα (γραμμή $rowNum).",
+                )
+            }
 
             val (feedingType, noteText) = parseSlotNoteFromImport(noteRaw, amountMl)
+            val slot = FeedingSlot(
+                id = 0L,
+                dayDate = date,
+                timeMinutesOfDay = timeMinutes,
+                feedingType = feedingType,
+                amountMl = amountMl.takeIf { it > 0 },
+                note = noteText,
+                orderIndex = seqNum - 1,
+            )
+            val slotValidation = validator.validateSlotFields(slot)
+            if (slotValidation is ValidationResult.Invalid) {
+                return SheetsParseResult.Error(
+                    validationErrorImportMessage(slotValidation.reason, "γραμμή $rowNum, $date"),
+                )
+            }
             val list = parsedSlotsByDate.getOrPut(date) { mutableListOf() }
 
             list.add(
                 ParsedSlotRow(
                     sequenceNumber = seqNum,
-                    slot = FeedingSlot(
-                        id = 0L,
-                        dayDate = date,
-                        timeMinutesOfDay = timeMinutes,
-                        feedingType = feedingType,
-                        amountMl = amountMl.takeIf { it > 0 },
-                        note = noteText,
-                        orderIndex = seqNum - 1,
-                    ),
+                    slot = slot,
                 ),
             )
         }
@@ -371,6 +387,11 @@ class GoogleSheetsCodec(
                 parseNonNegativeInt(urineStr)
                     ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Ούρηση «$urineStr» (γραμμή $rowNum).")
             }
+            if (urineCount > DayOneValidator.MAX_DIAPER_COUNT) {
+                return SheetsParseResult.Error(
+                    "Η τιμή Ούρηση «$urineCount» υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα (γραμμή $rowNum).",
+                )
+            }
 
             val stoolCount = if (stoolStr.isBlank()) {
                 0
@@ -378,12 +399,24 @@ class GoogleSheetsCodec(
                 parseNonNegativeInt(stoolStr)
                     ?: return SheetsParseResult.Error("Μη έγκυρη τιμή Κένωση «$stoolStr» (γραμμή $rowNum).")
             }
+            if (stoolCount > DayOneValidator.MAX_DIAPER_COUNT) {
+                return SheetsParseResult.Error(
+                    "Η τιμή Κένωση «$stoolCount» υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα (γραμμή $rowNum).",
+                )
+            }
 
             val parsedWeight = if (weightStr.isBlank()) {
                 null
             } else {
                 parsePositiveFloat(weightStr)
                     ?: return SheetsParseResult.Error("Μη έγκυρο Βάρος_g «$weightStr» (γραμμή $rowNum, πρέπει να είναι θετικός αριθμός).")
+            }
+            if (parsedWeight != null &&
+                (parsedWeight < DayOneValidator.MIN_WEIGHT_GRAMS || parsedWeight > DayOneValidator.MAX_WEIGHT_GRAMS)
+            ) {
+                return SheetsParseResult.Error(
+                    "Το Βάρος_g «$weightStr» είναι εκτός επιτρεπτού εύρους 500 – 25.000 g (γραμμή $rowNum).",
+                )
             }
 
             val isActualWeight = when {
@@ -401,7 +434,7 @@ class GoogleSheetsCodec(
                 .sortedWith(compareBy<ParsedSlotRow> { it.sequenceNumber }.thenBy { it.slot.timeMinutesOfDay })
                 .mapIndexed { slotIdx, item -> item.slot.copy(orderIndex = slotIdx) }
 
-            dailyByDate[date] = DayRecord(
+            val dayRecord = DayRecord(
                 date = date,
                 urineCount = urineCount,
                 stoolCount = stoolCount,
@@ -409,6 +442,13 @@ class GoogleSheetsCodec(
                 isActualWeightMeasurement = isActualWeight && parsedWeight != null,
                 feedingSlots = slotsForDay,
             )
+            val recordValidation = validator.validateDayRecord(dayRecord)
+            if (recordValidation is ValidationResult.Invalid) {
+                return SheetsParseResult.Error(
+                    validationErrorImportMessage(recordValidation.reason, "γραμμή $rowNum, $date"),
+                )
+            }
+            dailyByDate[date] = dayRecord
         }
 
         // Handle dates present only in Table 2 by constructing a DayRecord for them safely
@@ -417,10 +457,17 @@ class GoogleSheetsCodec(
                 val sortedSlots = rawSlots
                     .sortedWith(compareBy<ParsedSlotRow> { it.sequenceNumber }.thenBy { it.slot.timeMinutesOfDay })
                     .mapIndexed { slotIdx, item -> item.slot.copy(orderIndex = slotIdx) }
-                dailyByDate[date] = DayRecord(
+                val dayRecord = DayRecord(
                     date = date,
                     feedingSlots = sortedSlots,
                 )
+                val recordValidation = validator.validateDayRecord(dayRecord)
+                if (recordValidation is ValidationResult.Invalid) {
+                    return SheetsParseResult.Error(
+                        validationErrorImportMessage(recordValidation.reason, date.toString()),
+                    )
+                }
+                dailyByDate[date] = dayRecord
             }
         }
 
@@ -882,12 +929,36 @@ class GoogleSheetsCodec(
 
     // --- CSV Helpers ---
 
+    private fun validationErrorImportMessage(error: ValidationError, context: String): String = when (error) {
+        ValidationError.NEGATIVE_URINE_COUNT ->
+            "Μη έγκυρη τιμή Ούρηση: δεν μπορεί να είναι αρνητική ($context)."
+        ValidationError.URINE_COUNT_TOO_HIGH ->
+            "Η τιμή Ούρηση υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα ($context)."
+        ValidationError.NEGATIVE_STOOL_COUNT ->
+            "Μη έγκυρη τιμή Κένωση: δεν μπορεί να είναι αρνητική ($context)."
+        ValidationError.STOOL_COUNT_TOO_HIGH ->
+            "Η τιμή Κένωση υπερβαίνει το όριο των ${DayOneValidator.MAX_DIAPER_COUNT} ανά ημέρα ($context)."
+        ValidationError.INVALID_WEIGHT_GRAMS ->
+            "Το Βάρος_g είναι εκτός επιτρεπτού εύρους 500 – 25.000 g ($context)."
+        ValidationError.NEGATIVE_SLOT_AMOUNT_ML ->
+            "Τα ml συμπληρώματος δεν μπορούν να είναι αρνητικά ($context)."
+        ValidationError.SLOT_AMOUNT_ML_TOO_HIGH ->
+            "Τα ml ανά γεύμα υπερβαίνουν το όριο των ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml ($context)."
+        ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH ->
+            "Το ημερήσιο σύνολο συμπληρώματος υπερβαίνει το όριο των ${DayOneValidator.MAX_DAILY_SUPPLEMENT_ML} ml ($context)."
+        ValidationError.INVALID_TIME_MINUTES ->
+            "Μη έγκυρη ώρα έναρξης στον πίνακα διαστημάτων ($context)."
+    }
+
     private fun csvRow(fields: List<String>): String =
-        fields.joinToString(",") { field ->
-            if (field.contains(',') || field.contains('"') || field.contains('\n') || field.contains('\r') || field.contains(';')) {
-                "\"${field.replace("\"", "\"\"")}\""
-            } else {
-                field
+        fields.joinToString(",") { formatCsvCell(it, neutralizeFormulas = true) }
+
+    private fun csvExportRow(cells: List<ExportCell>): String =
+        cells.joinToString(",") { cell ->
+            when (cell) {
+                is ExportCell.TextCell -> formatCsvCell(cell.text, neutralizeFormulas = true)
+                is ExportCell.NumberCell -> formatCsvCell(cell.numericText, neutralizeFormulas = false)
+                ExportCell.EmptyCell -> ""
             }
         }
 
@@ -966,12 +1037,6 @@ class GoogleSheetsCodec(
         data class TextCell(val text: String) : ExportCell
         data class NumberCell(val numericText: String) : ExportCell
         data object EmptyCell : ExportCell
-
-        fun toCsvText(): String = when (this) {
-            is TextCell -> text
-            is NumberCell -> numericText
-            EmptyCell -> ""
-        }
     }
 
     private data class DailyHeaderIndices(
@@ -1002,9 +1067,39 @@ class GoogleSheetsCodec(
             "supplement_per_feeding",
             "supplement_per_feeding_ml",
         )
+        private val FORMULA_TRIGGER_CHARS = charArrayOf('=', '+', '-', '@', '\t', '\r')
         private val TIME_REGEX = Regex("^(\\d{1,2}):(\\d{2})(?::\\d{2})?$")
         private const val REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         private const val MAX_XLSX_UNCOMPRESSED_BYTES = 20L * 1024L * 1024L
+
+        internal fun neutralizeCsvFormula(value: String): String {
+            if (value.isEmpty()) return value
+            val first = value[0]
+            if (first in FORMULA_TRIGGER_CHARS) {
+                return "'$value"
+            }
+            val trimmedLeadingSpaces = value.trimStart(' ')
+            if (trimmedLeadingSpaces.isNotEmpty() && trimmedLeadingSpaces[0] in FORMULA_TRIGGER_CHARS) {
+                return "'$value"
+            }
+            return value
+        }
+
+        internal fun formatCsvCell(value: String, neutralizeFormulas: Boolean = true): String {
+            val safe = if (neutralizeFormulas) neutralizeCsvFormula(value) else value
+            return if (
+                safe.contains(',') ||
+                safe.contains('"') ||
+                safe.contains('\n') ||
+                safe.contains('\r') ||
+                safe.contains(';') ||
+                safe.contains('\t')
+            ) {
+                "\"${safe.replace("\"", "\"\"")}\""
+            } else {
+                safe
+            }
+        }
 
         private val CONTENT_TYPES_XML = """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>

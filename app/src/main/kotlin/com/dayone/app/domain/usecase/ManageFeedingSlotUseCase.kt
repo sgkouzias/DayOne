@@ -5,6 +5,7 @@ import com.dayone.app.domain.repository.DayOneRepository
 import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.domain.validation.ValidationError
 import com.dayone.app.domain.validation.ValidationResult
+import kotlinx.coroutines.flow.first
 
 sealed interface SlotResult {
     data object Success : SlotResult
@@ -19,11 +20,19 @@ class ManageFeedingSlotUseCase(
     private val validator: DayOneValidator = DayOneValidator(),
 ) {
 
-    /** Validates [slot], appends it after existing slots for the day, and saves it. */
+    /** Validates [slot], checks the daily supplement cap, appends it after existing slots for the day, and saves it. */
     suspend fun addSlot(slot: FeedingSlot): SlotResult {
         val fieldValidation = validator.validateSlotFields(slot)
         if (fieldValidation is ValidationResult.Invalid) {
             return SlotResult.Error(fieldValidation.reason)
+        }
+
+        val existingSlots = repository.observeDayRecord(slot.dayDate).first()?.feedingSlots.orEmpty()
+        val projectedTotal = existingSlots.sumOf { (it.amountMl ?: 0).coerceAtLeast(0) } +
+            (slot.amountMl ?: 0).coerceAtLeast(0)
+        val totalValidation = validator.validateDailySupplementTotal(projectedTotal)
+        if (totalValidation is ValidationResult.Invalid) {
+            return SlotResult.Error(totalValidation.reason)
         }
 
         val currentCount = repository.getSlotCountForDay(slot.dayDate)
@@ -37,12 +46,23 @@ class ManageFeedingSlotUseCase(
         return SlotResult.Success
     }
 
-    /** Validates [slot] and updates its stored values while preserving its day and order. */
+    /** Validates [slot], checks the daily supplement cap, and updates its stored values while preserving its day and order. */
     suspend fun updateSlot(slot: FeedingSlot): SlotResult {
         val fieldValidation = validator.validateSlotFields(slot)
         if (fieldValidation is ValidationResult.Invalid) {
             return SlotResult.Error(fieldValidation.reason)
         }
+
+        val existingSlots = repository.observeDayRecord(slot.dayDate).first()?.feedingSlots.orEmpty()
+        val otherTotal = existingSlots
+            .filter { it.id != slot.id }
+            .sumOf { (it.amountMl ?: 0).coerceAtLeast(0) }
+        val projectedTotal = otherTotal + (slot.amountMl ?: 0).coerceAtLeast(0)
+        val totalValidation = validator.validateDailySupplementTotal(projectedTotal)
+        if (totalValidation is ValidationResult.Invalid) {
+            return SlotResult.Error(totalValidation.reason)
+        }
+
         repository.updateFeedingSlot(slot.copy(note = slot.note.trim()))
         return SlotResult.Success
     }

@@ -22,7 +22,7 @@ import com.dayone.app.data.local.entity.FeedingSlotEntity
         BabyProfileEntity::class,
     ],
     version = 5,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class DayOneDatabase : RoomDatabase() {
     abstract fun dayOneDao(): DayOneDao

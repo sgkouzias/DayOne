@@ -72,6 +72,10 @@ app/src/main/kotlin/com/dayone/app/
 - **Ασύγχρονη εκτέλεση**: Kotlin Coroutines & Flow (`StateFlow`)
 - **Δοκιμές**: JUnit 4 & `kotlinx-coroutines-test`
 
+## Απόρρητο & Αντίγραφα Ασφαλείας
+
+Επειδή το DayOne είναι αυστηρά offline-first και διαχειρίζεται ευαίσθητα δεδομένα υγείας και φροντίδας νεογνού, έχει οριστεί ρητά `android:allowBackup="false"` στο `AndroidManifest.xml`, σε συνδυασμό με τους κανόνες `backup_rules.xml` (API 26–30) και `data_extraction_rules.xml` (API 31+, τόσο για `<cloud-backup>` όσο και για `<device-transfer>`). Έτσι εξαιρούνται ρητά η βάση Room (`dayone.db`), οι τοπικές φωτογραφίες προφίλ (`baby_photos/`), τα εξαγόμενα αρχεία (`exports/`) και τα `sharedpref` από αυτόματα cloud backups και συσκευή-σε-συσκευή μεταφορές. Ο χρήστης διατηρεί πλήρη έλεγχο των αντιγράφων ασφαλείας μέσω της χειροκίνητης τοπικής εξαγωγής σε CSV/XLSX.
+
 ## Build & Δοκιμές
 
 ```bash
@@ -84,14 +88,13 @@ app/src/main/kotlin/com/dayone/app/
 
 ### CI Build & Λήψη Debug APK (GitHub Actions)
 
-Το workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) εκτελεί αυτόματα τα unit tests (`./gradlew test`) και παράγει debug APK (`./gradlew assembleDebug`) σε κάθε push/pull request στο `main` (καθώς και χειροκίνητα μέσω `workflow_dispatch`). Για να κατεβάσετε το έτοιμο APK:
+Το workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) εκτελεί αυτόματα τα unit tests (`./gradlew test`), τον έλεγχο Android Lint σε report-only λειτουργία (`./gradlew lintDebug`, ανεβάζοντας το report ως artifact **`dayone-lint-report`**) και παράγει debug APK (`./gradlew assembleDebug`) σε κάθε push/pull request στο `main` (καθώς και χειροκίνητα μέσω `workflow_dispatch`). Για να κατεβάσετε το έτοιμο APK:
 1. Ανοίξτε την καρτέλα **Actions** του αποθετηρίου στο GitHub.
 2. Επιλέξτε το πιο πρόσφατο επιτυχημένο run του **Build Debug APK**.
 3. Κατεβάστε το artifact **`dayone-debug-apk`** από την ενότητα **Artifacts** (διατηρείται για 30 ημέρες).
 
 ## License & Attribution
 
-- **Πηγαίος Κώδικας (`Apache License 2.0`)**: Ο πηγαίος κώδικας της εφαρμογής, τα build scripts και τα unit tests διατίθενται υπό την άδεια **Apache License 2.0** (`Copyright © 2026 Sotiris Gkouzias`). Δείτε το πλήρες κείμενο στο αρχείο [`LICENSE`](LICENSE).
-- **Brand Assets (Λογότυπο & Εικονίδια)**: Το λογότυπο (`assets/logo.png`, `app/src/main/res/drawable/logo.png`), τα εικονίδια launcher (`ic_launcher*`) και το badge (`dayone_sun_badge.png`) φέρουν πνευματικά δικαιώματα **`© 2026 Sotiris Gkouzias`**. Η άδεια Apache 2.0 δεν παραχωρεί δικαιώματα εμπορικής χρήσης ή παραπλανητικής επαναχρησιμοποίησης της εμπορικής ταυτότητας/λογοτύπου χωρίς ρητή άδεια.
-- **Κείμενα Διεπαφής & Τεκμηρίωση**: Τα ελληνικά κείμενα της εφαρμογής, το `README.md` και η συνοδευτική τεκμηρίωση φέρουν πνευματικά δικαιώματα **`© 2026 Sotiris Gkouzias`**.
+- **Πηγαίος Κώδικας, Ενσωματωμένα UI Strings & Τεκμηρίωση (`Apache License 2.0`)**: Ο πηγαίος κώδικας της εφαρμογής, τα ενσωματωμένα UI strings (ελληνικά κείμενα διεπαφής στα Kotlin αρχεία και στο `strings.xml`), τα build scripts, τα unit tests και το `README.md` διατίθενται υπό την άδεια **Apache License 2.0** (`Copyright © 2026 Sotiris Gkouzias`). Δείτε το πλήρες κείμενο στο αρχείο [`LICENSE`](LICENSE).
+- **Λογότυπο & Brand Assets (`© 2026 Sotiris Gkouzias`)**: Το λογότυπο (`assets/logo.png`, `app/src/main/res/drawable-nodpi/logo.webp`), τα εικονίδια launcher (`ic_launcher*`) και το badge (`dayone_sun_badge.png`) διατηρούν ξεχωριστή σημείωση πνευματικών δικαιωμάτων **`© 2026 Sotiris Gkouzias`**. Η άδεια Apache 2.0 δεν παραχωρεί δικαιώματα εμπορικής χρήσης ή παραπλανητικής επαναχρησιμοποίησης της εμπορικής ταυτότητας/λογοτύπου χωρίς ρητή άδεια.
 - **Υποχρέωση Απόδοσης (Attribution)**: Για οποιαδήποτε αντιγραφή, αναδιανομή ή επαναχρησιμοποίηση του κώδικα, των brand assets ή της τεκμηρίωσης απαιτείται ρητή αναφορά στον δημιουργό (**Sotiris Gkouzias**) και διατήρηση των ειδοποιήσεων πνευματικών δικαιωμάτων και άδειας.

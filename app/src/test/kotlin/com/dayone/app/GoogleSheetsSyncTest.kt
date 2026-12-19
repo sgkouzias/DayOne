@@ -379,6 +379,228 @@ class GoogleSheetsSyncTest {
         assertTrue(codec.parse(ByteArray(0)) is SheetsParseResult.Error)
     }
 
+    @Test
+    fun `neutralizeCsvFormula and formatCsvCell neutralize trigger chars with RFC 4180 quoting`() {
+        val payloads = listOf(
+            "=SUM(A1,B1)" to "\"'=SUM(A1,B1)\"",
+            "=CMD|' /C calc'!A0" to "'=CMD|' /C calc'!A0",
+            "+1+1" to "'+1+1",
+            "-2+3" to "'-2+3",
+            "@SUM(1,2)" to "\"'@SUM(1,2)\"",
+            "\t=1+1" to "\"'\t=1+1\"",
+            "\r=1+1" to "\"'\r=1+1\"",
+            " =1+1" to "' =1+1",
+        )
+        for ((input, expectedCell) in payloads) {
+            assertEquals("neutralize failed for $input", "'$input", GoogleSheetsCodec.neutralizeCsvFormula(input))
+            assertEquals("format failed for $input", expectedCell, GoogleSheetsCodec.formatCsvCell(input))
+        }
+
+        // Normal text and numbers remain untouched
+        assertEquals("αριστερό", GoogleSheetsCodec.neutralizeCsvFormula("αριστερό"))
+        assertEquals("αριστερό", GoogleSheetsCodec.formatCsvCell("αριστερό"))
+        assertEquals("3450", GoogleSheetsCodec.formatCsvCell("3450", neutralizeFormulas = false))
+        assertEquals("\"-5\"", GoogleSheetsCodec.formatCsvCell("-5", neutralizeFormulas = false).let { "\"$it\"" })
+        // Multiline text with quotes and semicolons gets RFC 4180 quoting
+        assertEquals(
+            "\"'=1;\"\"test\"\"\nline2\"",
+            GoogleSheetsCodec.formatCsvCell("=1;\"test\"\nline2"),
+        )
+    }
+
+    @Test
+    fun `exportToCsv neutralizes formula payloads and keeps RFC 4180 round-trip valid`() {
+        val d1 = LocalDate.of(2026, 12, 16)
+        val notes = listOf(
+            "=HYPERLINK(\"http://example.com\",\"click\")",
+            "+1+1",
+            "-1+1",
+            "@SUM(A1)",
+            "\tcmd",
+            "\rcmd",
+            "line1\n=SUM(A1,B1)",
+        )
+        val slots = notes.mapIndexed { idx, note ->
+            FeedingSlot(
+                id = idx + 1L,
+                dayDate = d1,
+                timeMinutesOfDay = 60 + idx * 60,
+                feedingType = FeedingType.BREAST,
+                note = note,
+                orderIndex = idx,
+            )
+        }
+        val csvBytes = codec.exportToCsv(listOf(DayRecord(date = d1, urineCount = 4, stoolCount = 1, feedingSlots = slots)))
+        val csvText = csvBytes.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF")
+
+        // Ensure exported CSV quotes fields containing commas/quotes/newlines/tabs/CR properly and round-trips
+        val parsed = codec.parse(csvBytes)
+        assertTrue(parsed is SheetsParseResult.Success)
+        val restoredSlots = (parsed as SheetsParseResult.Success).data.records.single().feedingSlots
+        assertEquals(notes.size, restoredSlots.size)
+        assertTrue(csvText.contains("\"Μητρικός | line1\n=SUM(A1,B1)\""))
+
+        // Also check direct CSV row neutralization for cells starting directly with trigger characters
+        val triggerRow = listOf("=1+1", "+cmd", "-cmd", "@SUM(1)", "\tfoo", "\rbar")
+        val triggerChars = setOf('=', '+', '-', '@', '\t', '\r')
+        triggerRow.forEach { raw ->
+            val neutralized = GoogleSheetsCodec.neutralizeCsvFormula(raw)
+            assertTrue("Expected apostrophe prefix for $raw", neutralized.startsWith("'"))
+            val formatted = GoogleSheetsCodec.formatCsvCell(raw)
+            val unquoted = if (formatted.startsWith("\"") && formatted.endsWith("\"")) {
+                formatted.substring(1, formatted.length - 1).replace("\"\"", "\"")
+            } else {
+                formatted
+            }
+            assertFalse("Unneutralized trigger char in $formatted", unquoted.first() in triggerChars)
+        }
+    }
+
+    @Test
+    fun `csv import enforces upper and lower domain bounds while accepting boundary values`() {
+        fun buildCsv(dailyRow: String, slotRows: List<String> = emptyList()): ByteArray = buildString {
+            appendLine("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]")
+            appendLine(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
+            appendLine(dailyRow)
+            appendLine()
+            appendLine("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]")
+            appendLine(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
+            slotRows.forEach { appendLine(it) }
+        }.toByteArray(StandardCharsets.UTF_8)
+
+        // Boundary valid: urine=40, stool=40, weight=500, 4x500ml = 2000ml
+        val validLowWeightAndMaxIntake = buildCsv(
+            dailyRow = "2026-12-14,Όχι,4,2000,40,40,500,Ναι",
+            slotRows = listOf(
+                "2026-12-14,1,02:00,500,Συμπλήρωμα",
+                "2026-12-14,2,08:00,500,Συμπλήρωμα",
+                "2026-12-14,3,14:00,500,Συμπλήρωμα",
+                "2026-12-14,4,20:00,500,Συμπλήρωμα",
+            ),
+        )
+        assertTrue(codec.parse(validLowWeightAndMaxIntake) is SheetsParseResult.Success)
+
+        // Boundary valid: weight=25000
+        val validHighWeight = buildCsv("2026-12-14,Ναι,0,0,0,0,25000,Ναι")
+        assertTrue(codec.parse(validHighWeight) is SheetsParseResult.Success)
+
+        // Reject slot amountMl > 500
+        val tooHighSlot = buildCsv(
+            dailyRow = "2026-12-14,Όχι,1,501,5,2,3400,Ναι",
+            slotRows = listOf("2026-12-14,1,08:00,501,Συμπλήρωμα"),
+        )
+        assertTrue(codec.parse(tooHighSlot) is SheetsParseResult.Error)
+
+        // Reject daily supplement > 2000 (5 x 450 = 2250)
+        val tooHighDailyTotal = buildCsv(
+            dailyRow = "2026-12-14,Όχι,5,2250,5,2,3400,Ναι",
+            slotRows = (1..5).map { idx -> "2026-12-14,$idx,0${idx + 1}:00,450,Συμπλήρωμα" },
+        )
+        assertTrue(codec.parse(tooHighDailyTotal) is SheetsParseResult.Error)
+
+        // Reject Table-2-only daily supplement > 2000
+        val tooHighTable2Only = buildString {
+            appendLine("[${GoogleSheetsSchema.SHEET_DAILY_SUMMARY}]")
+            appendLine(GoogleSheetsSchema.DAILY_SUMMARY_HEADERS.joinToString(","))
+            appendLine()
+            appendLine("[${GoogleSheetsSchema.SHEET_FEEDING_SLOTS}]")
+            appendLine(GoogleSheetsSchema.FEEDING_SLOTS_HEADERS.joinToString(","))
+            (1..5).forEach { idx -> appendLine("2026-12-14,$idx,0${idx + 1}:00,450,Συμπλήρωμα") }
+        }.toByteArray(StandardCharsets.UTF_8)
+        assertTrue(codec.parse(tooHighTable2Only) is SheetsParseResult.Error)
+
+        // Reject urine > 40 and stool > 40
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,41,2,3400,Ναι")) is SheetsParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,41,3400,Ναι")) is SheetsParseResult.Error)
+
+        // Reject weight < 500 and weight > 25000 (actual and carried-forward)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,499,Ναι")) is SheetsParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,25001,Ναι")) is SheetsParseResult.Error)
+        assertTrue(codec.parse(buildCsv("2026-12-14,Ναι,0,0,5,2,30000,Όχι")) is SheetsParseResult.Error)
+    }
+
+    @Test
+    fun `xlsx import rejects out-of-bounds weight and slot supplement amount`() {
+        val sharedStringsXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="14" uniqueCount="14">
+              <si><t>Ημερομηνία</t></si>
+              <si><t>Μητρικός_Θηλασμός</t></si>
+              <si><t>Πλήθος_Θηλασμών</t></si>
+              <si><t>Σύνολο_Συμπληρώματος_ml</t></si>
+              <si><t>Ούρηση</t></si>
+              <si><t>Κένωση</t></si>
+              <si><t>Βάρος_g</t></si>
+              <si><t>Πραγματική_Ζύγιση</t></si>
+              <si><t>Αύξων_Αριθμός</t></si>
+              <si><t>Ώρα_Έναρξης</t></si>
+              <si><t>Συμπλήρωμα_ml</t></si>
+              <si><t>Σημείωση</t></si>
+              <si><t>Ναι</t></si>
+              <si><t>Συμπλήρωμα</t></si>
+            </sst>
+        """.trimIndent()
+
+        fun dailySheet(weight: Int, urine: Int = 5): String = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1">
+                  <c r="A1" t="s"><v>0</v></c>
+                  <c r="B1" t="s"><v>1</v></c>
+                  <c r="C1" t="s"><v>2</v></c>
+                  <c r="D1" t="s"><v>3</v></c>
+                  <c r="E1" t="s"><v>4</v></c>
+                  <c r="F1" t="s"><v>5</v></c>
+                  <c r="G1" t="s"><v>6</v></c>
+                  <c r="H1" t="s"><v>7</v></c>
+                </row>
+                <row r="2">
+                  <c r="A2"><v>46370</v></c>
+                  <c r="B2" t="s"><v>12</v></c>
+                  <c r="C2"><v>1</v></c>
+                  <c r="D2"><v>100</v></c>
+                  <c r="E2"><v>$urine</v></c>
+                  <c r="F2"><v>2</v></c>
+                  <c r="G2"><v>$weight</v></c>
+                  <c r="H2" t="s"><v>12</v></c>
+                </row>
+              </sheetData>
+            </worksheet>
+        """.trimIndent()
+
+        fun slotsSheet(amountMl: Int): String = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1">
+                  <c r="A1" t="s"><v>0</v></c>
+                  <c r="B1" t="s"><v>8</v></c>
+                  <c r="C1" t="s"><v>9</v></c>
+                  <c r="D1" t="s"><v>10</v></c>
+                  <c r="E1" t="s"><v>11</v></c>
+                </row>
+                <row r="2">
+                  <c r="A2"><v>46370</v></c>
+                  <c r="B2"><v>1</v></c>
+                  <c r="C2"><v>0.25</v></c>
+                  <c r="D2"><v>$amountMl</v></c>
+                  <c r="E2" t="s"><v>13</v></c>
+                </row>
+              </sheetData>
+            </worksheet>
+        """.trimIndent()
+
+        val badWeightXlsx = buildCustomXlsx(sharedStringsXml, dailySheet(weight = 30000), slotsSheet(amountMl = 100))
+        assertTrue(codec.parse(badWeightXlsx) is SheetsParseResult.Error)
+
+        val badSlotXlsx = buildCustomXlsx(sharedStringsXml, dailySheet(weight = 3500), slotsSheet(amountMl = 600))
+        assertTrue(codec.parse(badSlotXlsx) is SheetsParseResult.Error)
+
+        val badUrineXlsx = buildCustomXlsx(sharedStringsXml, dailySheet(weight = 3500, urine = 45), slotsSheet(amountMl = 100))
+        assertTrue(codec.parse(badUrineXlsx) is SheetsParseResult.Error)
+    }
+
     private fun readZipTextEntries(bytes: ByteArray): Map<String, String> {
         val map = linkedMapOf<String, String>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->

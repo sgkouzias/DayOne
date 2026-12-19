@@ -26,6 +26,7 @@ import com.dayone.app.domain.usecase.ResolveWeightCarryForwardUseCase
 import com.dayone.app.domain.usecase.SaveDayRecordUseCase
 import com.dayone.app.domain.usecase.SaveRecordResult
 import com.dayone.app.domain.usecase.SlotResult
+import com.dayone.app.domain.validation.DayOneValidator
 import com.dayone.app.ui.util.GreekFormatters
 import com.dayone.app.ui.util.singleViewModelFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -297,7 +298,7 @@ class DayEntryViewModel(
     }
 
     fun onUrineCountChange(newCount: Int) {
-        val clamped = newCount.coerceAtLeast(0)
+        val clamped = newCount.coerceIn(DayOneValidator.MIN_DIAPER_COUNT, DayOneValidator.MAX_DIAPER_COUNT)
         updateDiaperCount { it.copy(urineCount = clamped) }
     }
 
@@ -311,7 +312,7 @@ class DayEntryViewModel(
     }
 
     fun onStoolCountChange(newCount: Int) {
-        val clamped = newCount.coerceAtLeast(0)
+        val clamped = newCount.coerceIn(DayOneValidator.MIN_DIAPER_COUNT, DayOneValidator.MAX_DIAPER_COUNT)
         updateDiaperCount { it.copy(stoolCount = clamped) }
     }
 
@@ -407,7 +408,7 @@ class DayEntryViewModel(
                 if (record == null) {
                     _uiState.update { current ->
                         current.copy(
-                            validationMessage = "Ελέγξτε την τιμή βάρους (θετικός αριθμός σε γραμμάρια > 0).",
+                            validationMessage = "Ελέγξτε την τιμή βάρους (500 – 25.000 g).",
                             saveFeedbackMessage = null,
                             hasUnsavedChanges = computeDayEntryHasUnsavedChanges(current, latestPersistedRecord),
                         )
@@ -507,7 +508,7 @@ class DayEntryViewModel(
                 } else {
                     trimmedAmount.toIntOrNull() ?: run {
                         _uiState.update {
-                            it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός >= 0.")
+                            it.copy(validationMessage = "Τα ml του διαστήματος πρέπει να είναι ακέραιος αριθμός (0 – ${DayOneValidator.MAX_SLOT_AMOUNT_ML} ml).")
                         }
                         return@launch
                     }

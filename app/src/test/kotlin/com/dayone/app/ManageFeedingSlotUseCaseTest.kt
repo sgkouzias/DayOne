@@ -141,4 +141,78 @@ class ManageFeedingSlotUseCaseTest {
         assertEquals(SlotResult.Error(ValidationError.INVALID_TIME_MINUTES), invalidTimeHigh)
         assertTrue(repo.getSlotCountForDay(day) == 0)
     }
+
+    @Test
+    fun `rejects slot amount over 500 ml and daily total over 2000 ml on add and update`() = runTest {
+        val repo = FakeDayOneRepository()
+        val useCase = ManageFeedingSlotUseCase(repo)
+
+        // Single slot > 500 ml rejected
+        val tooHighSingle = useCase.addSlot(
+            FeedingSlot(
+                dayDate = day,
+                timeMinutesOfDay = 120,
+                feedingType = FeedingType.SUPPLEMENT,
+                amountMl = 501,
+            ),
+        )
+        assertEquals(SlotResult.Error(ValidationError.SLOT_AMOUNT_ML_TOO_HIGH), tooHighSingle)
+        assertEquals(0, repo.getSlotCountForDay(day))
+
+        // 4 x 500 ml = 2000 ml succeeds
+        repeat(4) { idx ->
+            val res = useCase.addSlot(
+                FeedingSlot(
+                    dayDate = day,
+                    timeMinutesOfDay = 120 + idx * 240,
+                    feedingType = FeedingType.SUPPLEMENT,
+                    amountMl = 500,
+                ),
+            )
+            assertEquals(SlotResult.Success, res)
+        }
+        assertEquals(2000, repo.observeDayRecord(day).first()!!.supplementMl)
+
+        // Adding 1 ml pushes total to 2001 ml -> rejected
+        val overDailyCap = useCase.addSlot(
+            FeedingSlot(
+                dayDate = day,
+                timeMinutesOfDay = 1200,
+                feedingType = FeedingType.MIXED,
+                amountMl = 1,
+            ),
+        )
+        assertEquals(SlotResult.Error(ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH), overDailyCap)
+        assertEquals(4, repo.getSlotCountForDay(day))
+
+        // Adding a breast-only slot (null ml) still succeeds
+        val breastOnly = useCase.addSlot(
+            FeedingSlot(
+                dayDate = day,
+                timeMinutesOfDay = 1200,
+                feedingType = FeedingType.BREAST,
+                amountMl = null,
+            ),
+        )
+        assertEquals(SlotResult.Success, breastOnly)
+
+        // Updating a slot to 501 ml fails
+        val existingSlot = repo.observeDayRecord(day).first()!!.feedingSlots.first { it.amountMl == 500 }
+        assertEquals(
+            SlotResult.Error(ValidationError.SLOT_AMOUNT_ML_TOO_HIGH),
+            useCase.updateSlot(existingSlot.copy(amountMl = 501)),
+        )
+
+        // Updating the breast-only slot to 1 ml pushes total to 2001 ml -> fails
+        val breastSlot = repo.observeDayRecord(day).first()!!.feedingSlots.first { it.feedingType == FeedingType.BREAST }
+        assertEquals(
+            SlotResult.Error(ValidationError.DAILY_SUPPLEMENT_ML_TOO_HIGH),
+            useCase.updateSlot(breastSlot.copy(feedingType = FeedingType.MIXED, amountMl = 1)),
+        )
+
+        // Updating an existing 500 ml slot to 500 ml (same) or 450 ml (lower) succeeds
+        assertEquals(SlotResult.Success, useCase.updateSlot(existingSlot.copy(amountMl = 500)))
+        assertEquals(SlotResult.Success, useCase.updateSlot(existingSlot.copy(amountMl = 450)))
+        assertEquals(1950, repo.observeDayRecord(day).first()!!.supplementMl)
+    }
 }
